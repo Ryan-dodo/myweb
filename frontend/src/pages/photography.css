@@ -600,16 +600,6 @@
 }
 
 .photography-page { height: 100dvh; }
-@media (max-width: 768px), (pointer: coarse) and (max-height: 500px) {
-  .falling-photo {
-    --frame: 8px;
-    --preferred: min(196px, 48vw);
-    --max-image: min(244px, 42dvh);
-    translate: 0 -50%;
-    top: clamp(calc(88px + var(--half-height)), var(--photo-top), 100% - var(--half-height));
-  }
-}
-
 .photo-controls .photo-control-button {
   width: 100%;
   white-space: nowrap;
@@ -624,4 +614,63 @@
   background: #0d1117ee;
   color: white;
   font-size: 13px;
+}
+
+@media (max-width: 768px), (pointer: coarse) and (max-height: 500px) {
+  .photography-page {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .photography-header, .photo-stage, .photo-controls {
+    position: relative;
+    inset: auto;
+  }
+  .photography-header { padding: 18px 0 8px; }
+  .photography-header h1 { font-size: 28px; line-height: 1.2; }
+  .photography-header p { margin-top: 4px; line-height: 18px; }
+  .photo-stage { container-type: size; }
+  .falling-photo {
+    --frame: 8px;
+    --preferred: min(var(--photo-width), 56cqw);
+    --max-image: min(244px, 39cqh);
+    /* Use free space after allowing for the frame and ±15° rotation. */
+    --inset-x: calc(var(--edge) + 6px);
+    --inset-y: calc(var(--half-height) + 6px);
+    translate: 0 -50%;
+    left: calc(var(--inset-x) + var(--u, .5) * (100% - 2 * var(--inset-x)));
+    top: calc(var(--inset-y) + var(--v, .5) * (100% - 2 * var(--inset-y)));
+  }
+  .falling-photo:hover .photo-card { transform: none; }
+  .photo-controls {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: min(96%, 460px);
+    margin: 6px auto 10px;
+    gap: 0;
+    border: 1px solid #ffffff24;
+    border-radius: 20px;
+    background: #101725aa;
+  }
+  .photo-controls .photo-control-button {
+    min-width: 0;
+    flex-direction: column;
+    padding: 6px 0;
+    gap: 2px;
+    font: 12px/17px system-ui;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  .photo-control-button span:first-child { line-height: 22px; }
+  .photo-controls .photo-control-button:hover { background: #ffffff12; transform: none; }
+  .wall-notice { max-width: 100%; white-space: normal; }
+  @media (max-height: 500px) {
+    .photography-header { padding: 6px 0; }
+    .photography-header h1 { font-size: 21px; }
+    .photography-header p { display: none; }
+    .photo-controls { margin: 3px auto 5px; }
+    .photo-controls .photo-control-button { flex-direction: row; gap: 4px; min-height: 44px; }
+  }
 }

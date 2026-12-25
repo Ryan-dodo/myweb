@@ -280,23 +280,40 @@ function createPhotoData(
 // 主页面
 // ========================================
 
-// Shuffle the landing positions independently for each of three layers.
-function phoneSlots() {
+// Sample the whole stage. Keep the first sufficiently spaced point so the
+// distribution stays irregular instead of always picking the farthest corner.
+function mobileLanding(photo, placed, stage) {
+  const w = stage.clientWidth;
+  const h = stage.clientHeight;
+  const width = Math.min(215, w * (0.42 + Math.random() * 0.14));
+  const imageWidth = Math.min(width - 16, (h * 0.39) * photo.ratio, 244 * photo.ratio);
+  const cardWidth = imageWidth + 16;
+  const cardHeight = imageWidth / photo.ratio + 16;
+  const edge = cardWidth / 2 + cardHeight * 0.13 + 6;
+  const half = cardHeight / 2 + cardWidth * 0.13 + 6;
+  const spacing = Math.min(w, h) * (0.21 + Math.random() * 0.09);
+  let best;
+  for (let i = 0; i < 32; i++) {
+    const u = Math.random();
+    const v = Math.random();
+    const x = edge + u * (w - 2 * edge);
+    const y = half + v * (h - 2 * half);
+    const distance = Math.min(...placed.map(p => Math.hypot(x - p.x, y - p.y)));
+    if (!best || distance > best.distance) best = { u, v, x, y, distance };
+    if (distance > spacing) break;
+  }
+  return { ...best, width };
+}
+
+function mobileLimit() {
   const { innerWidth: w, innerHeight: h } = window;
   if (!window.matchMedia("(max-width: 768px), (pointer: coarse) and (max-height: 500px)").matches) return null;
-  const columns = w > h ? 3 : 2;
   const rows = Math.max(1, Math.min(3, Math.round((h - 140) / 245)));
-  const cells = Array.from({ length: columns * rows }, (_, i) => ({
-    left: ((i % columns + 0.5) / columns) * 100,
-    top: (110 + (Math.floor(i / columns) + 0.5) * (h - 140) / rows) / h * 100,
-  }));
-  return Array.from({ length: 3 }, () => shuffleArray(cells)).flat().map(cell => ({
-    left: cell.left + (Math.random() - 0.5) * 12,
-    top: cell.top + (Math.random() - 0.5) * 9,
-  }));
+  return 3 * rows * (w > h ? 3 : 2);
 }
 
 export default function Photography() {
+  const stage = useRef(null);
   const [photos, setPhotos] = useState(null);
 
   // 已经落下的照片
@@ -316,8 +333,8 @@ export default function Photography() {
     if (!photos) return;
     let stopped = false;
     let cursor = 0;
-    const slots = phoneSlots();
-    const limit = slots ? slots.length : photos.length;
+    const mobile = mobileLimit();
+    const limit = mobile ?? photos.length;
     let scheduled = 0;
     let nextDrop = 0;
     const pending = new Set();
@@ -348,8 +365,8 @@ export default function Photography() {
         if (stopped) return;
         const index = placed.length;
         const photo = createPhotoData(image.src, index, placed);
-        if (slots) Object.assign(photo, slots[index]);
         photo.ratio = image.naturalWidth / image.naturalHeight;
+        if (mobile) Object.assign(photo, mobileLanding(photo, placed, stage.current));
         photo.duration = 1.75 + Math.random() * 0.35;
         placed.push(photo);
         setPhotoItems([...placed]);
@@ -490,6 +507,7 @@ export default function Photography() {
       {/* ================================ */}
 
       <main
+        ref={stage}
         className="photo-stage"
       >
 
@@ -509,6 +527,8 @@ export default function Photography() {
 
               style={{
 
+                "--u": photo.u,
+                "--v": photo.v,
                 "--ratio": photo.ratio,
                 "--fall-time": `${photo.duration}s`,
                 "--photo-left":
@@ -579,7 +599,7 @@ export default function Photography() {
 
 
       {/* ================================ */}
-      {/* 右下角控制 */}
+      {/* 照片墙工具栏 */}
       {/* ================================ */}
 
       <div
