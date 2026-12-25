@@ -1,22 +1,16 @@
-"""Photo inventory for both legacy camera files and runtime uploads."""
-import hashlib
+"""Unified photo inventory, sessions and reversible deletion."""
+from photo_storage import WALL, ORIGINALS, META, PREVIEWS, MIME, identifier, images
 import json
 import os
 import secrets
 import time
 import uuid
-from pathlib import Path
 from threading import RLock
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 
 router = APIRouter()
-WALL = Path.cwd() / "wall-uploads"
-PREVIEWS = WALL / "previews"
-LEGACY = Path.cwd().parent / "frontend" / "src" / "photos"
-MIME = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
-        ".gif": "image/gif", ".webp": "image/webp"}
 sessions = {}
 lock = RLock()
 COOKIE = "gallery_session"
@@ -45,28 +39,13 @@ def logout(request: Request, response: Response):
     return {"success": True}
 
 
-def images(folder):
-    for path in folder.glob("*"):
-        if (path.suffix.lower() in MIME and not path.name.startswith(".")
-                and not path.is_symlink() and path.is_file()):
-            yield path
-
-
 def inventory():
     previews = {p.stem: p for p in images(PREVIEWS)}
-    for folder in (WALL, LEGACY):
-        for path in images(folder):
-            runtime = folder == WALL
-            preview = previews.get(path.stem) if runtime else None
-            metadata = {}
-            if runtime:
-                try:
-                    metadata = json.loads(path.with_suffix(".json").read_text())
-                except (OSError, ValueError):
-                    pass
-            key = ("upload/" if runtime else "") + path.name
-            identifier = hashlib.sha256(key.encode()).hexdigest()
-            yield identifier, path, preview, metadata
+    for path in images(ORIGINALS):
+        metadata = META / (path.stem + ".json")
+        meta = json.loads(metadata.read_text()) if metadata.exists() else {}
+        key = path.stem if len(path.stem) == 64 else identifier(path.name, True)
+        yield key, path, previews.get(path.stem), meta
 
 
 def find_photo(key):
@@ -117,8 +96,9 @@ def remove(key: str, request: Request):
         paths = [path]
         if preview:
             paths.append(preview)
-        if path.parent == WALL and path.with_suffix(".json").exists():
-            paths.append(path.with_suffix(".json"))
+        metadata = META / (path.stem + ".json")
+        if metadata.exists():
+            paths.append(metadata)
         moved = []
         try:
             for source in paths:

@@ -1,5 +1,7 @@
 import json
-from gallery import router, start_session, identity, WALL, PREVIEWS, lock
+from gallery import router, start_session, identity, lock
+from photo_storage import ORIGINALS, PREVIEWS, META, migrate
+from contextlib import asynccontextmanager
 import uvicorn
 from fastapi import Request, Response, FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,7 +28,13 @@ from database import (
 import os
 from dotenv import load_dotenv
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app):
+    migrate()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 app.include_router(router)
 
 
@@ -359,7 +367,7 @@ def delete_message(
 
 
 TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp"}
-PHOTO_ID = re.compile(r"[0-9]{20}_[a-f0-9]{32}\.(?:jpg|webp)")
+PHOTO_ID = re.compile(r"(?:[0-9]{20}_[a-f0-9]{32}|[a-f0-9]{64})\.(?:jpg|webp)")
 MAX_FILE_SIZE = 10 * 1024 * 1024
 
 
@@ -416,9 +424,9 @@ def upload_photo(request: Request, file: UploadFile = File(...), preview: Upload
         raise HTTPException(400, "无效的预览图")
     key = datetime.now().strftime("%Y%m%d%H%M%S%f") + "_" + uuid.uuid4().hex
     PREVIEWS.mkdir(parents=True, exist_ok=True)
-    original = WALL / (key + TYPES[file.content_type])
+    original = ORIGINALS / (key + TYPES[file.content_type])
     temp = PREVIEWS / (key + ".tmp")
-    metadata = WALL / (key + ".json")
+    metadata = META / (key + ".json")
     try:
         with lock:
             metadata.write_text(json.dumps({"owner": owner, "name": Path(file.filename or original.name).name[:255]}))
