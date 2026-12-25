@@ -12,7 +12,10 @@ cd "$site"
 test -s dist/index.html
 test ! -L dist
 exec 9>"$state/lock"
-flock -n 9 || exit 0
+if ! flock -n 9; then
+  echo "Deployment lock busy, waiting up to 90s" >&2
+  flock -w 90 9 || { echo "Deployment lock timeout" >&2; exit 1; }
+fi
 
 exchange() {
   python3 - "$1" "$2" <<'PY'
@@ -72,7 +75,10 @@ ref=refs/remotes/origin/production-frontend
 git fetch --no-tags origin "refs/heads/production-frontend:$ref" "refs/heads/main:refs/remotes/origin/main"
 rev=$(git rev-parse "$ref")
 test "$rev" = "$(git rev-parse refs/remotes/origin/main)" || { echo 'Waiting for verification'; exit 0; }
-if [[ -f dist/release.txt ]] && [[ $(cat dist/release.txt) == "$rev" ]]; then exit 0; fi
+if [[ -f dist/release.txt ]] && [[ $(cat dist/release.txt) == "$rev" ]]; then
+  echo "Already deployed $rev"
+  exit 0
+fi
 tmp=$(mktemp -d "$state/build.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 git -C .. archive "$rev" frontend | tar -x -C "$tmp"
