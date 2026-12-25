@@ -1,3 +1,4 @@
+import api from "../api/axios";
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Typography, Space } from 'antd';
@@ -20,7 +21,8 @@ function LoginedPage() {
 
   const userInfo = JSON.parse(localStorage.getItem('userInfo') || '{}');
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await api.post("/api/gallery/logout");
     localStorage.removeItem('userInfo');
     navigate('/');
   };

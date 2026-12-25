@@ -1,0 +1,69 @@
+.library {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  background: radial-gradient(ellipse at 8% 10%, #23477480, transparent 49%),
+    radial-gradient(ellipse at 94% 74%, #643a9359, transparent 53%), #0d1117;
+  color: #eef4ff;
+  font: 15px/1.5 system-ui, sans-serif;
+  color-scheme: dark;
+}
+.library-shell {max-width:1240px; padding:28px 32px 80px; margin:auto}
+.library-row,.library-toolbar,.library-meta {display:flex; align-items:center; gap:12px}
+.library-row {justify-content:space-between}
+.library :is(button,a) {
+  font:inherit; color:inherit; display:inline-flex; align-items:center; justify-content:center;
+  gap:7px; border:1px solid #ffffff26; border-radius:12px; padding:10px 16px; background:#ffffff0c;
+  cursor:pointer; text-decoration:none; transition:background .2s, color .2s;
+}
+.library :is(button,a):hover {background:#ffffff20;color:#fff}
+.library button:disabled {cursor:wait;opacity:.65}
+.library header {margin:16px 0 38px}
+.library h1 {font:700 42px/1.4 system-ui;letter-spacing:3px;color:white;margin:0 0 7px;text-shadow:0 0 24px #77b7ff55}
+.library header p {letter-spacing:3px;color:#9eaec4;font-size:13px}
+.library-toolbar strong {margin-right:auto;font-size:19px}
+.library-toolbar small {margin-left:5px;font-size:14px;color:#aecdf9}
+.library-toolbar label {display:flex;align-items:center;gap:9px;background:#070c1566;border:1px solid #ffffff26;border-radius:12px;padding:11px 14px;color:#9cafca}
+.library-toolbar label:focus-within {border-color:#8ecbff}
+.library-toolbar input[type=search] {background:transparent;color:white;outline:none;border:none;font:inherit;min-width:0;width:100%}
+.library .upload {background:#3d71bf55;border-color:#89beff66;color:#d5eaff}
+.library [role=status] {color:#c3d8f4;font-size:14px;margin:14px 0}
+.library-grid {display:grid;gap:20px;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));margin:20px 0}
+.library-grid article,.library-dialog {background:#ffffff0b;border:1px solid #ffffff20;border-radius:18px;padding:9px;box-shadow:0 12px 24px #0002;min-width:0}
+.library .thumb {position:relative;width:100%;aspect-ratio:4/3;overflow:hidden;padding:0;border:0;background:#0c1422}
+.library .thumb img {width:100%;height:100%;object-fit:cover;transition:transform .35s}
+.library .thumb:hover img {transform:scale(1.04)}
+.library .thumb span {position:absolute;bottom:9px;right:9px;background:#0714259c;border-radius:9px;padding:8px}
+.library-meta {padding:10px 6px 3px;flex-wrap:wrap;gap:4px 8px;font-size:13px}
+.library-meta strong {width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;font-weight:500;font-size:14px}
+.library-meta small {color:#a1adc0;margin-right:auto}
+.library-meta :is(button,a) {padding:8px 3px;background:none;border:none;color:#aad1ff}
+.library-meta .trash {color:#ffa9b3}
+.library-dialog {color:#fff;background:#131e30ed;backdrop-filter:blur(22px);padding:22px;width:min(94vw,1050px);max-height:94dvh;overflow:auto}
+.library-dialog::backdrop {background:#020610cf;backdrop-filter:blur(9px)}
+.library-dialog strong {overflow-wrap:anywhere;min-width:0}
+.library-dialog .library-row :is(a,button) {flex-shrink:0}
+.library-dialog .full-photo {display:block;margin:16px auto 0;max-width:100%;max-height:74dvh;object-fit:contain}
+.library-dialog.remove {width:min(92vw,400px);padding:28px}
+.library-dialog h2 {font-size:21px;margin:16px 0;color:white}
+.library-dialog p {color:#bac7d9;margin:14px 0 22px}
+.library-dialog .danger {background:#bf3f51;color:white}
+.library-dialog .danger:hover {background:#d34758}
+.library-dialog button {flex:1}
+.library-dialog.view button {flex:0}
+.remove-thumb {width:104px;height:80px;object-fit:cover;border-radius:10px}
+@media(max-width:620px) {
+  .library-shell {padding:18px 12px 50px}
+  .library h1 {font-size:32px}
+  .library header {margin:24px 0}
+  .library :is(nav,.library-toolbar,.library-dialog) :is(button,a) {padding:9px 10px;font-size:13px}
+  .library-toolbar {flex-wrap:wrap}
+  .library-toolbar label {order:3;width:100%;padding:8px 12px}
+  .library-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .library-grid article {padding:6px;border-radius:14px}
+  .library-meta {padding:5px 3px 0;gap:0;justify-content:space-between}
+  .library-meta small {width:100%;text-align:left}
+  .library-meta .trash {gap:3px}
+  .library-dialog.view .library-row {flex-wrap:wrap}
+  .library-dialog.view strong {width:100%}
+}

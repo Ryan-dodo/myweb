@@ -1,5 +1,7 @@
+import json
+from gallery import router, start_session, identity, WALL, PREVIEWS, lock
 import uvicorn
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import Request, Response, FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 import uuid  # 新增唯一标识符生成
 import re
@@ -25,6 +27,7 @@ import os
 from dotenv import load_dotenv
 
 app = FastAPI()
+app.include_router(router)
 
 
 # 初始化数据库
@@ -85,6 +88,8 @@ def register(data: dict):
 
     # 目前先直接保存密码
     # 后面我们再加入密码哈希
+    if invite_code == "A001":
+        return {"success": False, "message": "管理员权限不能通过公开注册申请"}
     create_user(username,password,invite_code)
 
     print("注册成功")
@@ -122,7 +127,7 @@ def api_get_all_users():
     }
 
 @app.post("/api/login")
-def login(data: dict):
+def login(data: dict, response: Response):
     """
     用户登录
     """
@@ -157,7 +162,7 @@ def login(data: dict):
     # 登录成功，获取用户信息
     user = get_user_by_username(username)
 
-    print("登录成功")
+    start_session(response, user)
 
     return {
         "success": True,
@@ -352,8 +357,7 @@ def delete_message(
 # Runtime uploads live alongside SQLite in the persistent working directory.
 # Only generated previews are published. Original filenames never become paths.
 
-WALL = Path.cwd() / "wall-uploads"
-PREVIEWS = WALL / "previews"
+
 TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp"}
 PHOTO_ID = re.compile(r"[0-9]{20}_[a-f0-9]{32}\.(?:jpg|webp)")
 MAX_FILE_SIZE = 10 * 1024 * 1024
@@ -384,7 +388,10 @@ def preview_photo(key: str):
 
 
 @app.post("/api/photos/upload")
-def upload_photo(file: UploadFile = File(...), preview: UploadFile = File(None)):
+def upload_photo(request: Request, file: UploadFile = File(...), preview: UploadFile = File(None)):
+    owner, _ = identity(request)
+    if not owner:
+        raise HTTPException(401, "请先登录后上传")
     if file.content_type not in TYPES:
         raise HTTPException(400, "仅支持 JPEG、PNG、GIF、WebP")
     if not preview:
@@ -392,6 +399,12 @@ def upload_photo(file: UploadFile = File(...), preview: UploadFile = File(None))
     content = file.file.read(MAX_FILE_SIZE + 1)
     if not content or len(content) > MAX_FILE_SIZE:
         raise HTTPException(400, "原图不能为空或超过 10 MB")
+    signatures = {"image/jpeg": content.startswith(b"\xff\xd8\xff"),
+                  "image/png": content.startswith(b"\x89PNG\r\n\x1a\n"),
+                  "image/gif": content.startswith((b"GIF87a", b"GIF89a")),
+                  "image/webp": content[:4] == b"RIFF" and content[8:12] == b"WEBP"}
+    if not signatures[file.content_type]:
+        raise HTTPException(400, "图片格式不匹配")
     data = preview.file.read(1024 * 1024 + 1)
     if len(data) > 1024 * 1024:
         raise HTTPException(400, "预览图过大")
@@ -405,11 +418,15 @@ def upload_photo(file: UploadFile = File(...), preview: UploadFile = File(None))
     PREVIEWS.mkdir(parents=True, exist_ok=True)
     original = WALL / (key + TYPES[file.content_type])
     temp = PREVIEWS / (key + ".tmp")
+    metadata = WALL / (key + ".json")
     try:
-        original.write_bytes(content)
-        temp.write_bytes(data)
-        temp.replace(PREVIEWS / (key + suffix))
+        with lock:
+            metadata.write_text(json.dumps({"owner": owner, "name": Path(file.filename or original.name).name[:255]}))
+            temp.write_bytes(data)
+            original.write_bytes(content)
+            temp.replace(PREVIEWS / (key + suffix))
     except OSError:
+        metadata.unlink(missing_ok=True)
         temp.unlink(missing_ok=True)
         original.unlink(missing_ok=True)
         raise HTTPException(500, "照片保存失败")

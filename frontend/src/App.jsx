@@ -1,3 +1,4 @@
+import Files from "./pages/Files";
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import LoginPage from './pages/LoginPage';
 import LoginedPage from './pages/LoginedPage';
@@ -16,6 +17,7 @@ function App() {
         <Route path="/logined" element={<LoginedPage />} />
         <Route path="/ourpage" element={<OurPage />} />
         <Route path="/guide" element={<GuidePage />} />
+        <Route path="/files" element={<Files />} />
           <Route path="/ai" element={<AI />} />
           <Route path="/photography" element={<Photography />} />
       </Routes>

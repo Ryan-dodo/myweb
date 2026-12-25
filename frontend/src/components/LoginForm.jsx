@@ -23,7 +23,6 @@ function LoginForm({ onSwitchRegister }) {
   const navigate = useNavigate();
 
   const handleSubmit = async (values) => {
-    console.log('登录信息:', values);
 
     try {
       const data = await api.post('/api/login', {
@@ -43,7 +42,7 @@ function LoginForm({ onSwitchRegister }) {
           JSON.stringify(data.data)
         );
 
-        navigate('/logined');
+        navigate(new URLSearchParams(window.location.search).get("next") === "files" ? "/files" : "/logined");
 
       } else {
         // 登录失败

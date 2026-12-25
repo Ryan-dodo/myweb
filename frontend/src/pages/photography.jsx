@@ -1,22 +1,10 @@
 import { Link } from "react-router-dom";
-import api from "../api/axios";
+
 import { useEffect, useRef, useState } from "react";
 import "./photography.css";
 
 
-// ========================================
-// 只加载照片墙展示图
-// ========================================
-
-const photoModules = import.meta.glob(
-  "../generated-wall/*.webp",
-  {
-    eager: true,
-    query: "?url",
-    import: "default",
-  }
-);
-
+import { readGallery, uploadImage, watchGallery } from "../api/gallery";
 
 // ========================================
 // 随机打乱数组
@@ -308,27 +296,6 @@ function phoneSlots() {
   }));
 }
 
-const initialPhotos = Object.values(photoModules);
-
-async function makePreview(file) {
-  const image = await createImageBitmap(file);
-  const scale = Math.min(1, 700 / Math.max(image.width, image.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(image.width * scale));
-  canvas.height = Math.max(1, Math.round(image.height * scale));
-  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-  image.close();
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(blob => {
-      if (blob?.type === "image/webp") resolve(blob);
-      else canvas.toBlob(jpeg => {
-        if (jpeg?.type === "image/jpeg") resolve(jpeg);
-        else reject(Error("生成预览图失败"));
-      }, "image/jpeg", 0.82);
-    }, "image/webp", 0.8);
-  });
-}
-
 export default function Photography() {
   const [photos, setPhotos] = useState(null);
 
@@ -413,31 +380,35 @@ export default function Photography() {
   const [notice, setNotice] = useState("");
   const [round, setRound] = useState(0);
   const recent = useRef([]);
+  const [signedIn, setSignedIn] = useState(false);
 
   useEffect(() => {
-    const controller = new AbortController();
-    async function refresh() {
-      let fresh;
+    let active = true;
+    let request = 0;
+    async function refresh(force = false) {
+      const id = ++request;
+      let list;
       try {
-        const result = await api.get("/api/photos", { signal: controller.signal });
-        if (!Array.isArray(result.photos)) throw Error("Missing gallery");
-        fresh = result.photos.filter(url => /^\/api\/photos\/preview\/\d{20}_[a-f0-9]{32}\.(webp|jpg)$/.test(url));
-        recent.current = fresh;
+        const data = await readGallery();
+        if (!active || request !== id) return;
+        list = data.photos;
+        setSignedIn(data.loggedIn);
         setNotice("");
+        if (!force && list.map(i => i.id).join() === recent.current?.map(i => i.id).join()) return;
+        recent.current = list;
       } catch {
-        if (controller.signal.aborted) return;
-        fresh = recent.current;
+        if (!active || request !== id) return;
+        list = recent.current || [];
         setNotice("暂时无法更新照片，重新播放可重试");
       }
-      if (controller.signal.aborted) return;
-      const remaining = [...fresh.slice(3), ...initialPhotos];
+      const sources = list.map(item => item.src);
       setFailed(0);
       setPhotoItems([]);
-      // Keep recent uploads in the mobile selection even when the wall is full.
-      setPhotos([...fresh.slice(0, 3), ...shuffleArray(remaining)]);
+      setPhotos([...sources.slice(0, 3), ...shuffleArray(sources.slice(3))]);
     }
-    refresh();
-    return () => controller.abort();
+    refresh(true);
+    const stop = watchGallery(() => refresh());
+    return () => { active = false; stop(); };
   }, [round]);
 
   const handleRestart = () => setRound(value => value + 1);
@@ -450,14 +421,7 @@ export default function Photography() {
     let saved = 0;
     try {
       for (const file of files) {
-        if (file.size > 10 * 1024 * 1024) throw Error("单张照片不能超过 10 MB");
-        const form = new FormData();
-        form.append("file", file);
-        const preview = await makePreview(file);
-        form.append("preview", preview, preview.type === "image/jpeg" ? "preview.jpg" : "preview.webp");
-        const result = await api.post("/api/photos/upload", form, { timeout: 90000 });
-        if (!result.success) throw Error(result.message);
-        recent.current.unshift(result.data.path);
+        await uploadImage(file);
         saved++;
       }
     } catch (error) {
@@ -624,9 +588,14 @@ export default function Photography() {
 
 
         {notice && <span role="status" className="wall-notice">{notice}</span>}
+        <Link className="photo-control-button photo-guide-link" to="/files">
+          <span aria-hidden="true">▦</span> 文件中心
+        </Link>
         {/* 上传 */}
 
-        <label
+        {!signedIn ? <Link className="photo-control-button photo-guide-link" to="/?next=files">
+          <span aria-hidden="true">＋</span> 登录上传
+        </Link> : <label
           className="photo-control-button"
         >
 
@@ -648,7 +617,7 @@ export default function Photography() {
             }
           />
 
-        </label>
+        </label>}
 
 
         {/* 重新播放 */}

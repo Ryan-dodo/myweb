@@ -20,7 +20,7 @@ const { Text } = Typography;
 function RegisterForm({ onSwitchLogin }) {
 
   const handleSubmit = async (values) => {
-    console.log('① 点击注册，表单数据：', values);
+
 
     try {
       console.log('② 准备发送请求');
@@ -34,7 +34,7 @@ function RegisterForm({ onSwitchLogin }) {
       });
       // --- 核心修改结束 ---
 
-      console.log('③ 收到响应数据：', data);
+      if (!data.success) return message.error(data.message || '注册失败');
 
       // 注册成功，显示提示信息
       await message.success('注册成功，即将跳转登录界面！');

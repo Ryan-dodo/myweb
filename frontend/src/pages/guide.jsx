@@ -20,7 +20,7 @@ const menuItems = [
   {
     title: "文件中心",
     icon: "📁",
-    desc: "上传、下载与分享文件",
+    desc: "浏览原图与管理照片墙",
     path: "/files",
     color: "#d2a8ff",
   },
@@ -100,9 +100,8 @@ export default function Guide() {
     // B002：显示部分
     visibleMenuItems = menuItems.filter((item) =>
       [
-        "/profile",
+        "/profile", "/files",
         "/ourpage",
-        "/files",
         "/todo",
       ].includes(item.path)
     );
@@ -110,7 +109,7 @@ export default function Guide() {
     // 无邀请码 / 其他邀请码：只显示基础功能
     visibleMenuItems = menuItems.filter((item) =>
       [
-        "/profile",
+        "/profile", "/files",
         "/ourpage",
       ].includes(item.path)
     );
