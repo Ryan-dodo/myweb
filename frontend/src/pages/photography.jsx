@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import api from "../api/axios";
 import { useEffect, useState } from "react";
 import "./photography.css";
@@ -654,6 +655,11 @@ const handleUpload = async (event) => {
           </span>
 
         </button>
+
+        <Link className="photo-control-button photo-guide-link" to="/guide">
+          <span aria-hidden="true">←</span>
+          <span>返回导航页</span>
+        </Link>
 
 
       </div>

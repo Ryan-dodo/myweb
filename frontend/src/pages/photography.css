@@ -598,3 +598,12 @@
   }
 
 }
+
+.photo-controls .photo-guide-link {
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.photo-controls .photo-guide-link span:last-child {
+  display: inline;
+}
