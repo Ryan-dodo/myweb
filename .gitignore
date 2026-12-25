@@ -6,3 +6,6 @@ dist/
 /backend/.env
 /githubpassword.md
 /backend/.env.example
+
+/backend/wall-uploads/
+/backend/__pycache__/

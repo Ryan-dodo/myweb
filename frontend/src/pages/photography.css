@@ -570,10 +570,6 @@
   }
 
 
-  .photo-control-button span:last-child {
-
-    display: none;
-  }
 
 
   .empty-photo {
@@ -612,4 +608,20 @@
     translate: 0 -50%;
     top: clamp(calc(88px + var(--half-height)), var(--photo-top), 100% - var(--half-height));
   }
+}
+
+.photo-controls .photo-control-button {
+  width: 100%;
+  white-space: nowrap;
+  justify-content: center;
+}
+.wall-notice {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  width: max-content;
+  padding: 8px;
+  background: #0d1117ee;
+  color: white;
+  font-size: 13px;
 }

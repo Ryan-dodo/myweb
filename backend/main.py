@@ -2,7 +2,8 @@ import uvicorn
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 import uuid  # 新增唯一标识符生成
-from fastapi.responses import JSONResponse  # 新增 JSONResponse
+import re
+from fastapi.responses import FileResponse, JSONResponse  # 新增 JSONResponse
 from pathlib import Path  # 新增 Path，用于处理跨平台路径
 from datetime import datetime  # 新增时间处理
 from openai import OpenAI
@@ -348,78 +349,73 @@ def delete_message(
         }
 
 
-# ================= 配置上传目录 =================
-# 假设 backend 和 frontend 在同一级目录 myweb 下
-# __file__ 是 backend/main.py，parent 是 backend，parent.parent 是 myweb
-UPLOAD_DIR = Path(__file__).parent.parent / "frontend" / "src" / "photos"
+# Runtime uploads live alongside SQLite in the persistent working directory.
+# Only generated previews are published. Original filenames never become paths.
 
-# 允许的图片格式
-ALLOWED_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
-MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
+WALL = Path.cwd() / "wall-uploads"
+PREVIEWS = WALL / "previews"
+TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp"}
+PHOTO_ID = re.compile(r"[0-9]{20}_[a-f0-9]{32}\.(?:jpg|webp)")
+MAX_FILE_SIZE = 10 * 1024 * 1024
 
-# ================= 图片上传接口 =================
+
+def photo_url(key):
+    return f"/api/photos/preview/{key}"
+
+
+@app.get("/api/photos")
+def wall_photos():
+    keys = sorted((p.name for p in PREVIEWS.glob("*")
+                   if PHOTO_ID.fullmatch(p.name) and p.is_file() and not p.is_symlink()), reverse=True)
+    return JSONResponse({"photos": [photo_url(k) for k in keys]}, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/photos/preview/{key}")
+def preview_photo(key: str):
+    if not PHOTO_ID.fullmatch(key):
+        raise HTTPException(404)
+    path = PREVIEWS / key
+    if not path.is_file() or path.is_symlink():
+        raise HTTPException(404)
+    return FileResponse(path, media_type="image/webp" if key.endswith(".webp") else "image/jpeg", headers={
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=31536000, immutable",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+    })
+
+
 @app.post("/api/photos/upload")
-async def upload_photo(file: UploadFile = File(...)):
-    """
-    上传图片到本地
-    """
+def upload_photo(file: UploadFile = File(...), preview: UploadFile = File(None)):
+    if file.content_type not in TYPES:
+        raise HTTPException(400, "仅支持 JPEG、PNG、GIF、WebP")
+    if not preview:
+        raise HTTPException(400, "请刷新照片墙后重新上传")
+    content = file.file.read(MAX_FILE_SIZE + 1)
+    if not content or len(content) > MAX_FILE_SIZE:
+        raise HTTPException(400, "原图不能为空或超过 10 MB")
+    data = preview.file.read(1024 * 1024 + 1)
+    if len(data) > 1024 * 1024:
+        raise HTTPException(400, "预览图过大")
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP" and data[12:16] in (b"VP8 ", b"VP8L", b"VP8X"):
+        suffix = ".webp"
+    elif data.startswith(b"\xff\xd8\xff") and data.endswith(b"\xff\xd9"):
+        suffix = ".jpg"
+    else:
+        raise HTTPException(400, "无效的预览图")
+    key = datetime.now().strftime("%Y%m%d%H%M%S%f") + "_" + uuid.uuid4().hex
+    PREVIEWS.mkdir(parents=True, exist_ok=True)
+    original = WALL / (key + TYPES[file.content_type])
+    temp = PREVIEWS / (key + ".tmp")
     try:
-        # 1. 验证文件类型
-        if file.content_type not in ALLOWED_TYPES:
-            return JSONResponse(
-                status_code=400,
-                content={
-                    "success": False,
-                    "message": f"不支持的文件类型: {file.content_type}，仅支持 JPEG/PNG/GIF/WebP"
-                }
-            )
+        original.write_bytes(content)
+        temp.write_bytes(data)
+        temp.replace(PREVIEWS / (key + suffix))
+    except OSError:
+        temp.unlink(missing_ok=True)
+        original.unlink(missing_ok=True)
+        raise HTTPException(500, "照片保存失败")
+    return {"success": True, "data": {"filename": original.name, "path": photo_url(key + suffix)}}
 
-        # 2. 读取文件内容并检查大小
-        content = await file.read()
-        if len(content) > MAX_FILE_SIZE:
-            return JSONResponse(
-                status_code=400,
-                content={
-                    "success": False,
-                    "message": f"文件过大，最大支持 {MAX_FILE_SIZE // 1024 // 1024}MB"
-                }
-            )
 
-        # 3. 生成唯一文件名（防止重名）
-        file_extension = Path(file.filename).suffix
-        unique_filename = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}{file_extension}"
-
-        # 4. 确保上传目录存在
-        UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-
-        # 5. 保存文件
-        file_path = UPLOAD_DIR / unique_filename
-        with open(file_path, "wb") as buffer:
-            buffer.write(content)
-
-        # 6. 返回相对路径（前端可直接使用）
-        relative_path = f"photos/{unique_filename}"
-
-        print(f"图片上传成功: {relative_path}")
-
-        return {
-            "success": True,
-            "message": "上传成功",
-            "data": {
-                "filename": unique_filename,
-                "path": relative_path,
-            }
-        }
-
-    except Exception as e:
-        print(f"上传失败: {str(e)}")
-        return JSONResponse(
-            status_code=500,
-            content={
-                "success": False,
-                "message": f"上传失败: {str(e)}"
-            }
-        )
 # ========================================
 # DeepSeek
 # ========================================

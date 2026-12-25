@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import api from "../api/axios";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./photography.css";
 
 
@@ -308,34 +308,30 @@ function phoneSlots() {
   }));
 }
 
+const initialPhotos = Object.values(photoModules);
+
+async function makePreview(file) {
+  const image = await createImageBitmap(file);
+  const scale = Math.min(1, 700 / Math.max(image.width, image.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(blob => {
+      if (blob?.type === "image/webp") resolve(blob);
+      else canvas.toBlob(jpeg => {
+        if (jpeg?.type === "image/jpeg") resolve(jpeg);
+        else reject(Error("生成预览图失败"));
+      }, "image/jpeg", 0.82);
+    }, "image/webp", 0.8);
+  });
+}
+
 export default function Photography() {
+  const [photos, setPhotos] = useState(null);
 
-
-  // ======================================
-  // 初始照片
-  // ======================================
-
-  const initialPhotos =
-    Object.values(
-      photoModules
-    );
-
-
-  // ======================================
-  // 照片随机顺序
-  // ======================================
-
-  const [photos, setPhotos] =
-    useState(() => {
-
-      return shuffleArray(
-        initialPhotos
-      );
-
-    });
-
-
-  // ======================================
   // 已经落下的照片
   // ======================================
 
@@ -350,6 +346,7 @@ export default function Photography() {
   const [failed, setFailed] = useState(0);
 
   useEffect(() => {
+    if (!photos) return;
     let stopped = false;
     let cursor = 0;
     const slots = phoneSlots();
@@ -406,72 +403,74 @@ export default function Photography() {
       previous = window.innerWidth;
       setPhotoItems([]);
       setFailed(0);
-      setPhotos(current => [...current]);
+      setPhotos(current => current && [...current]);
     }
     window.addEventListener("resize", relayout);
     return () => window.removeEventListener("resize", relayout);
   }, []);
 
-  const handleUpload = async (event) => {
-  const files = Array.from(
-    event.target.files || []
-  );
+  const [uploading, setUploading] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [round, setRound] = useState(0);
+  const recent = useRef([]);
 
-  if (files.length === 0) {
-    return;
-  }
-
-  try {
-    for (const file of files) {
-      const formData = new FormData();
-
-      formData.append("file", file);
-
-      await api.post(
-        "/api/photos/upload",
-        formData
-      );
-    }
-
-    // 所有图片上传完成后刷新页面
-    window.location.reload();
-
-  } catch (error) {
-    console.error("图片上传失败：", error);
-
-    alert("图片上传失败，请检查后端是否正常运行");
-  }
-
-  event.target.value = "";
-};
-
-
-  // ========================================
-  // 重新播放
-  // ========================================
-
-  const handleRestart =
-    () => {
-
-      const shuffled =
-        shuffleArray(
-          initialPhotos
-        );
-
-
+  useEffect(() => {
+    const controller = new AbortController();
+    async function refresh() {
+      let fresh;
+      try {
+        const result = await api.get("/api/photos", { signal: controller.signal });
+        if (!Array.isArray(result.photos)) throw Error("Missing gallery");
+        fresh = result.photos.filter(url => /^\/api\/photos\/preview\/\d{20}_[a-f0-9]{32}\.(webp|jpg)$/.test(url));
+        recent.current = fresh;
+        setNotice("");
+      } catch {
+        if (controller.signal.aborted) return;
+        fresh = recent.current;
+        setNotice("暂时无法更新照片，重新播放可重试");
+      }
+      if (controller.signal.aborted) return;
+      const remaining = [...fresh.slice(3), ...initialPhotos];
       setFailed(0);
-      setPhotoItems(
-        []
-      );
+      setPhotoItems([]);
+      // Keep recent uploads in the mobile selection even when the wall is full.
+      setPhotos([...fresh.slice(0, 3), ...shuffleArray(remaining)]);
+    }
+    refresh();
+    return () => controller.abort();
+  }, [round]);
+
+  const handleRestart = () => setRound(value => value + 1);
+
+  async function handleUpload(event) {
+    const files = Array.from(event.target.files);
+    event.target.value = "";
+    if (!files.length || uploading) return;
+    setUploading(true);
+    let saved = 0;
+    try {
+      for (const file of files) {
+        if (file.size > 10 * 1024 * 1024) throw Error("单张照片不能超过 10 MB");
+        const form = new FormData();
+        form.append("file", file);
+        const preview = await makePreview(file);
+        form.append("preview", preview, preview.type === "image/jpeg" ? "preview.jpg" : "preview.webp");
+        const result = await api.post("/api/photos/upload", form, { timeout: 90000 });
+        if (!result.success) throw Error(result.message);
+        recent.current.unshift(result.data.path);
+        saved++;
+      }
+    } catch (error) {
+      const reason = error.response?.status === 413 ? "图片超过服务器上传限制" :
+        error.response?.data?.detail || error.message;
+      alert(`已上传 ${saved} 张。${reason}`);
+    } finally {
+      setUploading(false);
+      if (saved) handleRestart();
+    }
+  }
 
 
-      setPhotos(
-        shuffled
-      );
-    };
-
-
-  // ========================================
   // 页面
   // ========================================
 
@@ -530,9 +529,9 @@ export default function Photography() {
         className="photo-stage"
       >
 
-        {photos.length > 0 && photoItems.length === 0 && (
+        {(!photos || photos.length > 0) && photoItems.length === 0 && (
           <div className="wall-progress" role="status">
-            {failed === photos.length ? "照片加载失败，请点击重新播放" : "正在准备照片…"}
+            {failed === photos?.length ? "照片加载失败，请点击重新播放" : "正在准备照片…"}
           </div>
         )}
 
@@ -587,7 +586,7 @@ export default function Photography() {
         {/* 没有照片 */}
         {/* ============================== */}
 
-        {initialPhotos.length === 0 &&
+        {photos?.length === 0 &&
           photoItems.length === 0 && (
 
             <div
@@ -605,7 +604,7 @@ export default function Photography() {
               </h2>
 
               <p>
-                请把照片放入 src/photos 文件夹
+                点击上传照片，添加第一张回忆
               </p>
 
             </div>
@@ -624,6 +623,7 @@ export default function Photography() {
       >
 
 
+        {notice && <span role="status" className="wall-notice">{notice}</span>}
         {/* 上传 */}
 
         <label
@@ -635,12 +635,13 @@ export default function Photography() {
           </span>
 
           <span>
-            上传照片
+            {uploading ? "上传中…" : "上传照片"}
           </span>
 
           <input
             type="file"
-            accept="image/*"
+            disabled={uploading}
+            accept="image/jpeg,image/png,image/webp,image/gif"
             multiple
             onChange={
               handleUpload
