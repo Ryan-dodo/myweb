@@ -53,11 +53,11 @@ const menuItems = [
     color: "#7950f1",
   },
     {
-    title: "待定",
-    icon: "📷",
-    desc: "待定",
-    path: "/setting",
-    color: "#7912ff",
+    title: "摇骰子",
+    icon: "🎲",
+    desc: "选择骰子数量，摇一摇看点数",
+    path: "/dice",
+    color: "#ecc689",
   },
 ];
 
@@ -100,7 +100,7 @@ export default function Guide() {
     // B002：显示部分
     visibleMenuItems = menuItems.filter((item) =>
       [
-        "/profile", "/files",
+        "/profile", "/files", "/dice",
         "/ourpage",
         "/todo",
       ].includes(item.path)
@@ -109,7 +109,7 @@ export default function Guide() {
     // 无邀请码 / 其他邀请码：只显示基础功能
     visibleMenuItems = menuItems.filter((item) =>
       [
-        "/profile", "/files",
+        "/profile", "/files", "/dice",
         "/ourpage",
       ].includes(item.path)
     );
