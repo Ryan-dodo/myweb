@@ -292,6 +292,22 @@ function createPhotoData(
 // 主页面
 // ========================================
 
+// Shuffle the landing positions independently for each of three layers.
+function phoneSlots() {
+  const { innerWidth: w, innerHeight: h } = window;
+  if (!window.matchMedia("(max-width: 768px), (pointer: coarse) and (max-height: 500px)").matches) return null;
+  const columns = w > h ? 3 : 2;
+  const rows = Math.max(1, Math.min(3, Math.round((h - 140) / 245)));
+  const cells = Array.from({ length: columns * rows }, (_, i) => ({
+    left: ((i % columns + 0.5) / columns) * 100,
+    top: (110 + (Math.floor(i / columns) + 0.5) * (h - 140) / rows) / h * 100,
+  }));
+  return Array.from({ length: 3 }, () => shuffleArray(cells)).flat().map(cell => ({
+    left: cell.left + (Math.random() - 0.5) * 12,
+    top: cell.top + (Math.random() - 0.5) * 9,
+  }));
+}
+
 export default function Photography() {
 
 
@@ -336,12 +352,15 @@ export default function Photography() {
   useEffect(() => {
     let stopped = false;
     let cursor = 0;
+    const slots = phoneSlots();
+    const limit = slots ? slots.length : photos.length;
+    let scheduled = 0;
     let nextDrop = 0;
     const pending = new Set();
     const placed = [];
 
     async function load() {
-      while (!stopped && cursor < photos.length) {
+      while (!stopped && scheduled < limit && cursor < photos.length) {
         const image = new Image();
         pending.add(image);
         image.src = photos[cursor++];
@@ -355,14 +374,20 @@ export default function Photography() {
           clearTimeout(timeout);
           pending.delete(image);
         }
-        if (stopped) return;
+        if (stopped || scheduled >= limit) return;
+        scheduled++;
         // Reserve one animation slot only after the pixels are ready.
         const now = performance.now();
         const start = Math.max(now, nextDrop);
-        nextDrop = start + 180;
+        nextDrop = start + 420 + Math.random() * 200;
         await new Promise(resolve => setTimeout(resolve, start - now));
         if (stopped) return;
-        placed.push(createPhotoData(image.src, placed.length, placed));
+        const index = placed.length;
+        const photo = createPhotoData(image.src, index, placed);
+        if (slots) Object.assign(photo, slots[index]);
+        photo.ratio = image.naturalWidth / image.naturalHeight;
+        photo.duration = 1.75 + Math.random() * 0.35;
+        placed.push(photo);
         setPhotoItems([...placed]);
       }
     }
@@ -373,6 +398,19 @@ export default function Photography() {
       pending.forEach(image => image.removeAttribute("src"));
     };
   }, [photos]);
+
+  useEffect(() => {
+    let previous = window.innerWidth;
+    function relayout() {
+      if (previous === window.innerWidth) return;
+      previous = window.innerWidth;
+      setPhotoItems([]);
+      setFailed(0);
+      setPhotos(current => [...current]);
+    }
+    window.addEventListener("resize", relayout);
+    return () => window.removeEventListener("resize", relayout);
+  }, []);
 
   const handleUpload = async (event) => {
   const files = Array.from(
@@ -508,6 +546,8 @@ export default function Photography() {
 
               style={{
 
+                "--ratio": photo.ratio,
+                "--fall-time": `${photo.duration}s`,
                 "--photo-left":
                   `${photo.left}%`,
 

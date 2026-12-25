@@ -171,11 +171,18 @@
 
   position: absolute;
 
-  left: var(--photo-left);
-
-  top: var(--photo-top);
-
-  width: var(--photo-width);
+  --frame: 10px;
+  --preferred: min(var(--photo-width), 72vw);
+  --max-image: min(300px, 48dvh);
+  /* Fit both axes before adding equal padding and a 1px border. */
+  --image-width: min(var(--preferred) - 2 * var(--frame), var(--max-image) * var(--ratio));
+  --card-width: calc(var(--image-width) + 2 * var(--frame));
+  --card-height: calc(var(--image-width) / var(--ratio) + 2 * var(--frame));
+  --edge: calc(var(--card-width) / 2 + var(--card-height) * .13);
+  --half-height: calc(var(--card-height) / 2 + var(--card-width) * .13);
+  width: var(--card-width);
+  left: clamp(var(--edge), var(--photo-left), 100% - var(--edge));
+  top: clamp(8vh, var(--photo-top), 100% - var(--card-height) - var(--card-width) * .13);
 
   z-index: var(--photo-z);
 
@@ -185,7 +192,7 @@
 
   animation:
     photo-fall
-    1.4s
+    var(--fall-time)
     cubic-bezier(.22,.75,.25,1)
     forwards;
 
@@ -202,7 +209,7 @@
 
   width: 100%;
 
-  padding: 9px;
+  padding: calc(var(--frame) - 1px);
 
   box-sizing: border-box;
 
@@ -248,9 +255,7 @@
 
   height: auto;
 
-  max-height: 300px;
-
-  object-fit: contain;
+  aspect-ratio: var(--ratio);
 
   user-select: none;
 
@@ -549,24 +554,6 @@
   }
 
 
-  .photo-card {
-
-    padding: 7px;
-  }
-
-
-  .falling-photo {
-
-    width: 160px;
-  }
-
-
-  .photo-card img {
-
-    max-height: 260px;
-  }
-
-
   .photo-controls {
 
     right: 15px;
@@ -617,15 +604,12 @@
 }
 
 .photography-page { height: 100dvh; }
-.falling-photo {
-  --card-width: min(var(--photo-width), 72vw);
-  --edge: calc(var(--card-width) / 2 + min(44px, 12vw));
-  width: var(--card-width);
-  left: clamp(var(--edge), var(--photo-left), 100% - var(--edge));
-  top: clamp(8vh, var(--photo-top), 100% - min(300px, 48vh) - 70px);
-}
-.photo-card img { max-height: min(300px, 48vh); }
-@media (max-width: 768px) {
-  .falling-photo { --card-width: min(160px, 72vw); }
-  .photo-card img { max-height: min(260px, 48vh); }
+@media (max-width: 768px), (pointer: coarse) and (max-height: 500px) {
+  .falling-photo {
+    --frame: 8px;
+    --preferred: min(196px, 48vw);
+    --max-image: min(244px, 42dvh);
+    translate: 0 -50%;
+    top: clamp(calc(88px + var(--half-height)), var(--photo-top), 100% - var(--half-height));
+  }
 }
