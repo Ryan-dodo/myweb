@@ -37,3 +37,4 @@ __pycache__/
 
 # 用户上传照片
 frontend/src/photos/
+/src/generated-wall/

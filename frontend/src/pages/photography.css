@@ -189,7 +189,6 @@
     cubic-bezier(.22,.75,.25,1)
     forwards;
 
-  animation-delay: var(--photo-delay);
 
   pointer-events: auto;
 }
@@ -606,4 +605,27 @@
 
 .photo-controls .photo-guide-link span:last-child {
   display: inline;
+}
+
+.wall-progress {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #c9d7eb;
+  letter-spacing: 2px;
+}
+
+.photography-page { height: 100dvh; }
+.falling-photo {
+  --card-width: min(var(--photo-width), 72vw);
+  --edge: calc(var(--card-width) / 2 + min(44px, 12vw));
+  width: var(--card-width);
+  left: clamp(var(--edge), var(--photo-left), 100% - var(--edge));
+  top: clamp(8vh, var(--photo-top), 100% - min(300px, 48vh) - 70px);
+}
+.photo-card img { max-height: min(300px, 48vh); }
+@media (max-width: 768px) {
+  .falling-photo { --card-width: min(160px, 72vw); }
+  .photo-card img { max-height: min(260px, 48vh); }
 }

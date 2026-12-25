@@ -5,11 +5,11 @@ import "./photography.css";
 
 
 // ========================================
-// 读取 src/photos 中的所有图片
+// 只加载照片墙展示图
 // ========================================
 
 const photoModules = import.meta.glob(
-  "../photos/*.{png,jpg,jpeg,webp,gif}",
+  "../generated-wall/*.webp",
   {
     eager: true,
     query: "?url",
@@ -283,8 +283,7 @@ function createPhotoData(
     zIndex:
       index + 1,
 
-    delay:
-      index * 180,
+
   };
 }
 
@@ -332,80 +331,50 @@ export default function Photography() {
   // 一张一张落下
   // ======================================
 
+  const [failed, setFailed] = useState(0);
+
   useEffect(() => {
+    let stopped = false;
+    let cursor = 0;
+    let nextDrop = 0;
+    const pending = new Set();
+    const placed = [];
 
-    if (
-      photos.length === 0
-    ) {
-
-      return;
+    async function load() {
+      while (!stopped && cursor < photos.length) {
+        const image = new Image();
+        pending.add(image);
+        image.src = photos[cursor++];
+        const timeout = setTimeout(() => image.removeAttribute("src"), 20000);
+        try {
+          await image.decode();
+        } catch {
+          if (!stopped) setFailed(n => n + 1);
+          continue;
+        } finally {
+          clearTimeout(timeout);
+          pending.delete(image);
+        }
+        if (stopped) return;
+        // Reserve one animation slot only after the pixels are ready.
+        const now = performance.now();
+        const start = Math.max(now, nextDrop);
+        nextDrop = start + 180;
+        await new Promise(resolve => setTimeout(resolve, start - now));
+        if (stopped) return;
+        placed.push(createPhotoData(image.src, placed.length, placed));
+        setPhotoItems([...placed]);
+      }
     }
 
-
-    let index = 0;
-
-
-    const timer =
-      setInterval(() => {
-
-        if (
-          index >= photos.length -1
-        ) {
-
-          clearInterval(
-            timer
-          );
-
-          return;
-        }
-
-
-        // ------------------------------
-        // 注意：
-        // 根据当前已经存在的照片
-        // 计算新照片的位置
-        // ------------------------------
-
-        setPhotoItems(
-          (prev) => {
-
-            const photo =
-              createPhotoData(
-                photos[index],
-                index,
-                prev
-              );
-
-
-            return [
-              ...prev,
-              photo,
-            ];
-          }
-        );
-
-
-        index++;
-
-      }, 180);
-
-
+    for (let i = 0; i < Math.min(3, photos.length); i++) load();
     return () => {
-
-      clearInterval(
-        timer
-      );
-
+      stopped = true;
+      pending.forEach(image => image.removeAttribute("src"));
     };
-
   }, [photos]);
 
-
-  // ========================================
-  // 上传图片
-  // ========================================
-
-const handleUpload = async (event) => {
+  const handleUpload = async (event) => {
   const files = Array.from(
     event.target.files || []
   );
@@ -452,6 +421,7 @@ const handleUpload = async (event) => {
         );
 
 
+      setFailed(0);
       setPhotoItems(
         []
       );
@@ -522,6 +492,12 @@ const handleUpload = async (event) => {
         className="photo-stage"
       >
 
+        {photos.length > 0 && photoItems.length === 0 && (
+          <div className="wall-progress" role="status">
+            {failed === photos.length ? "照片加载失败，请点击重新播放" : "正在准备照片…"}
+          </div>
+        )}
+
         {photoItems.map(
           (photo) => (
 
@@ -543,9 +519,6 @@ const handleUpload = async (event) => {
 
                 "--photo-rotate":
                   `${photo.rotate}deg`,
-
-                "--photo-delay":
-                  `${photo.delay}ms`,
 
                 "--photo-z":
                   photo.zIndex,
