@@ -1,12 +1,4 @@
 import api from "./axios";
-const photoModules = import.meta.glob(
-  "../generated-wall/*.webp",
-  {
-    eager: true,
-    query: "?url",
-    import: "default",
-  }
-);
 async function makePreview(file) {
   const image = await createImageBitmap(file);
   const scale = Math.min(1, 700 / Math.max(image.width, image.height));
@@ -31,7 +23,7 @@ export async function readGallery() {
   if (!Array.isArray(items)) throw Error("照片列表不可用");
   const photos = items.map(item => ({
     ...item, loggedIn,
-    src: item.preview || photoModules[`../generated-wall/${item.id}.webp`] || item.original,
+    src: item.preview || item.original,
   }));
   return { photos, loggedIn };
 }

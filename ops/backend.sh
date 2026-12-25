@@ -13,7 +13,6 @@ flock -n 8 || exit 1
 py="$PWD/.venv/bin/python"
 test -x "$py"
 test -f myweb.db
-test -d ../frontend/src/photos
 export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=12'
 health() {
   for i in {1..20}; do

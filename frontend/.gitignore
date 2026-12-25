@@ -36,5 +36,6 @@ __pycache__/
 *.log
 
 # 用户上传照片
-frontend/src/photos/
+/src/photos/*
+!/src/photos/.gitkeep
 /src/generated-wall/

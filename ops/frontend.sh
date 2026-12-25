@@ -83,8 +83,6 @@ tmp=$(mktemp -d "$state/build.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 git -C .. archive "$rev" frontend | tar -x -C "$tmp"
 build="$tmp/frontend"
-test -d src/photos
-cp -a src/photos/. "$build/src/photos/"
 if cmp -s package-lock.json "$build/package-lock.json" && cmp -s package.json "$build/package.json" && [[ -x node_modules/.bin/vite ]]; then
   cp -a node_modules "$build/"
 else
