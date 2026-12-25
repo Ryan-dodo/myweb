@@ -42,7 +42,7 @@
   border-radius:28% 28% 40% 40% / 13% 13% 20% 20%;
   background:linear-gradient(90deg,#11152c,#485888 23%,#252e56 54%,#111732 92%,#344167);
   box-shadow:inset 0 -8px #a57a40, inset 0 -12px #ffdf97, 0 16px 20px #0009;
-  animation:dice-shake 1.25s both;
+  animation:dice-shake var(--roll-time) both;
 }
 .dice-cup:before {content:"";position:absolute;top:-4%;width:98%;height:20%;border-radius:50%;background:linear-gradient(#313a60,#141c37);border:3px solid #edce90;box-shadow:0 5px #926f45}
 .dice-cup svg {width:38%;color:#f5d699;margin-top:10%}
@@ -67,3 +67,7 @@
 .dice-options button {padding:12px 0}
 .dice-options [aria-pressed=true] {background:#f6d699;color:#192238}
 @media(prefers-reduced-motion:reduce){.dice-group,.dice-cup{animation:none}}
+.dice-page dialog h3,.dice-audio {margin:18px 0 10px;text-align:left;font:500 16px/1.5 system-ui;color:#e0e9fa}
+.dice-audio {display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.dice-audio [aria-checked=true] {background:#f6d699;color:#192238}
+.dice-page dialog .dice-roll {width:100%;padding:10px}
