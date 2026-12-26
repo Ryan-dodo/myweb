@@ -327,7 +327,7 @@ export default function Photography() {
   // 一张一张落下
   // ======================================
 
-  const [autoReplay, setAutoReplay] = useState(false);
+  const [autoReplay, setAutoReplay] = useState(true);
   const [loadedBatch, setLoadedBatch] = useState(null);
   const [failed, setFailed] = useState(0);
 
