@@ -1,3 +1,4 @@
+import ComingSoon from "./pages/ComingSoon";
 import Dice from "./pages/Dice";
 import Files from "./pages/Files";
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
@@ -18,6 +19,10 @@ function App() {
         <Route path="/logined" element={<LoginedPage />} />
         <Route path="/ourpage" element={<OurPage />} />
         <Route path="/guide" element={<GuidePage />} />
+        <Route path="/todo" element={<ComingSoon name="任务管理" />} />
+        <Route path="/setting" element={<ComingSoon name="系统设置" />} />
+        <Route path="/page-b" element={<ComingSoon name="个人首页" />} />
+        <Route path="/page-c" element={<ComingSoon name="个人首页" />} />
         <Route path="/dice" element={<Dice />} />
         <Route path="/files" element={<Files />} />
           <Route path="/ai" element={<AI />} />

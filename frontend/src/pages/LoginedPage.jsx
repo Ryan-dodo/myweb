@@ -79,7 +79,7 @@ function LoginedPage() {
                 };
                 const code = userInfo.invite_code || '';
                 const target = pageMap[code] || '/';
-                navigate(target);
+                navigate(target, { state: { fromAccount: true } });
               }}
               className="action-button"
             >

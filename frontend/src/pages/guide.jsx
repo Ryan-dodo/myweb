@@ -134,7 +134,7 @@ export default function Guide() {
             style={{
               "--tile-color": item.color,
             }}
-            onClick={() => navigate(item.path)}
+            onClick={() => navigate(item.path, { state: { fromGuide: true } })}
           >
             <span className="tile-icon">
               {item.icon}
