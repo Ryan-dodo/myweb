@@ -1,0 +1,18 @@
+User-agent: *
+# Includes gallery originals, previews and all API endpoints.
+Disallow: /api$
+Disallow: /api/
+Disallow: /api?
+
+# Static images, including URLs with cache parameters.
+Disallow: /*.jpg
+Disallow: /*.jpeg
+Disallow: /*.png
+Disallow: /*.gif
+Disallow: /*.webp
+Disallow: /*.avif
+Disallow: /*.svg
+Disallow: /*.ico
+Disallow: /*.bmp
+Disallow: /*.heic
+Disallow: /*.heif
