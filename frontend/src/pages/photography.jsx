@@ -327,6 +327,8 @@ export default function Photography() {
   // 一张一张落下
   // ======================================
 
+  const [autoReplay, setAutoReplay] = useState(false);
+  const [loadedBatch, setLoadedBatch] = useState(null);
   const [failed, setFailed] = useState(0);
 
   useEffect(() => {
@@ -373,7 +375,10 @@ export default function Photography() {
       }
     }
 
-    for (let i = 0; i < Math.min(3, photos.length); i++) load();
+    const loaders = Array.from({ length: Math.min(3, photos.length) }, load);
+    Promise.all(loaders).then(() => {
+      if (!stopped && placed.length) setLoadedBatch(photos);
+    });
     return () => {
       stopped = true;
       pending.forEach(image => image.removeAttribute("src"));
@@ -429,6 +434,30 @@ export default function Photography() {
   }, [round]);
 
   const handleRestart = () => setRound(value => value + 1);
+
+  useEffect(() => {
+    if (!autoReplay || !photos || loadedBatch !== photos || !photoItems.length) return;
+    let cancelled = false;
+    let timer;
+    // Wait for the actual falls, including any delayed by image decoding.
+    const falls = Array.from(stage.current.querySelectorAll(".falling-photo"))
+      .flatMap(node => node.getAnimations().map(animation => animation.finished));
+    Promise.allSettled(falls).then(() => {
+      if (cancelled) return;
+      timer = setTimeout(() => {
+        const shown = new Set(photoItems.map(item => item.src));
+        const remaining = photos.filter(src => !shown.has(new URL(src, document.baseURI).href));
+        // Rotate unseen photos to the front before reusing this batch.
+        setFailed(0);
+        setPhotoItems([]);
+        setPhotos([...remaining, ...shuffleArray([...shown])]);
+      }, 2000);
+    });
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [autoReplay, loadedBatch, photos, photoItems, round]);
 
   async function handleUpload(event) {
     const files = Array.from(event.target.files);
@@ -657,6 +686,17 @@ export default function Photography() {
             重新播放
           </span>
 
+        </button>
+
+        <button
+          type="button"
+          className="photo-control-button wall-replay"
+          role="switch"
+          aria-checked={autoReplay}
+          onClick={() => setAutoReplay(value => !value)}
+        >
+          <span className="wall-switch" aria-hidden="true" />
+          <span>自动重播</span>
         </button>
 
         <Link className="photo-control-button photo-guide-link" to="/guide">
