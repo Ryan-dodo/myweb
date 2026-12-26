@@ -725,3 +725,14 @@
   }
 
 }
+
+.ai-input-tip { color: #aab8cc; font-size: 12px; line-height: 1.6; }
+.ai-input-tip .ai-over { color: #ffac98; }
+.ai-input-tip button {
+  cursor: pointer;
+  color: #a9d6ff;
+  background: transparent;
+  padding: 8px 14px;
+  border: 1px solid #a9d6ff55;
+  border-radius: 16px;
+}

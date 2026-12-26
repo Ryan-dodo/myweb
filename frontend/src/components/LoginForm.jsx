@@ -42,7 +42,8 @@ function LoginForm({ onSwitchRegister }) {
           JSON.stringify(data.data)
         );
 
-        navigate(new URLSearchParams(window.location.search).get("next") === "files" ? "/files" : "/logined");
+        const next = new URLSearchParams(window.location.search).get("next");
+        navigate(next === "ai" ? "/ai" : next === "files" ? "/files" : "/logined");
 
       } else {
         // 登录失败

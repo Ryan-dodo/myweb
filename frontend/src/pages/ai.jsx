@@ -1,5 +1,5 @@
 
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 
 import api from "@/api/axios";
@@ -11,27 +11,42 @@ export default function AI() {
 
   const navigate = useNavigate();
 
-  // =========================
-  // 获取当前用户
-  // =========================
+  const [quota, setQuota] = useState(null);
+  const [error, setError] = useState("");
+  const [wait, setWait] = useState(0);
+  const version = useRef(0);
 
-  const userInfoString = localStorage.getItem("userInfo");
+  const refresh = useCallback(async () => {
+    const id = ++version.current;
+    try {
+      const data = await api.get("/api/ai/quota");
+      if (id !== version.current) return;
+      if (!Number.isInteger(data.remaining)) throw Error();
+      setQuota(data);
+      setWait(data.cooldown);
+    } catch (err) {
+      if (id === version.current) setQuota(err.response?.status === 401 ? "guest" : "offline");
+    }
+  }, []);
 
-  let userInfo = null;
+  useEffect(() => {
+    const onFocus = () => refresh();
+    onFocus();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [refresh]);
 
-  try {
-    userInfo = userInfoString
-      ? JSON.parse(userInfoString)
-      : null;
-  } catch (error) {
-    console.error("userInfo 解析失败:", error);
-    userInfo = null;
-  }
+  useEffect(() => {
+    if (!quota?.resetIn) return;
+    const timer = setTimeout(refresh, quota.resetIn * 1000);
+    return () => clearTimeout(timer);
+  }, [quota, refresh]);
 
-
-  // =========================
-  // 状态
-  // =========================
+  useEffect(() => {
+    if (!wait) return;
+    const timer = setTimeout(() => setWait(n => Math.max(0, n - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
 
   const [inputValue, setInputValue] = useState("");
 
@@ -70,110 +85,31 @@ export default function AI() {
   // 发送消息
   // =========================
 
+  const text = inputValue.trim();
+  const count = Array.from(text).length;
+  const canSend = !loading && !wait && count > 0 && count <= quota?.remaining;
+
   const handleSend = async () => {
-
-    const text = inputValue.trim();
-
-    if (!text || loading) {
-      return;
-    }
-
-
-    // 用户消息
-    const userMessage = {
-      id: Date.now(),
-      role: "user",
-      content: text,
-    };
-
-
-    setMessages((prev) => [
-      ...prev,
-      userMessage,
-    ]);
-
-    setInputValue("");
-
+    if (!canSend) return;
+    setError("");
     setLoading(true);
-
-
+    setWait(10);
+    const id = Date.now();
+    setMessages(prev => [...prev, { id, role: "user", content: text }]);
+    setInputValue("");
     try {
-
-      const data = await api.post(
-      "/api/ai/chat",
-      {
-        message: text,
-        user_id: userInfo?.id || null,
-      },
-      {
-        timeout: 120000,
-      }
-    );
-
-
-      console.log("AI 后端返回:", data);
-
-
-      if (data.success) {
-
-        const aiMessage = {
-          id: Date.now() + 1,
-          role: "ai",
-          content:
-            data.message ||
-            data.data?.message ||
-            "AI 没有返回内容。",
-        };
-
-
-        setMessages((prev) => [
-          ...prev,
-          aiMessage,
-        ]);
-
-      } else {
-
-        // 后端返回失败
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: Date.now() + 1,
-            role: "ai",
-            content:
-              data.message ||
-              "AI 请求失败，请稍后再试。",
-          },
-        ]);
-
-      }
-
-    } catch (error) {
-
-      console.error("AI 请求异常:", error);
-
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: Date.now() + 1,
-          role: "ai",
-          content:
-            error.response?.data?.message ||
-            "AI 服务暂时不可用，请稍后再试。",
-        },
-      ]);
-
+      const data = await api.post("/api/ai/chat", { message: text }, { timeout: 120000 });
+      if (!data.success) throw Error();
+      setMessages(prev => [...prev, { id: id + 1, role: "ai", content: data.message }]);
+    } catch (err) {
+      setMessages(prev => prev.filter(item => item.id !== id));
+      setInputValue(text);
+      setError(err.response?.data?.detail || "请求失败，请稍后重试");
     } finally {
-
+      await refresh();
       setLoading(false);
-
     }
   };
-
-
-  // =========================
-  // 键盘事件
-  // =========================
 
   const handleKeyDown = (event) => {
 
@@ -182,7 +118,7 @@ export default function AI() {
 
     if (
       event.key === "Enter" &&
-      !event.shiftKey
+      !event.shiftKey && !event.nativeEvent.isComposing
     ) {
 
       event.preventDefault();
@@ -351,30 +287,30 @@ export default function AI() {
               }
               onKeyDown={handleKeyDown}
               placeholder="输入你想问 AI 的内容..."
-              disabled={loading}
+              disabled={loading || !Number.isInteger(quota?.remaining)}
               rows={1}
             />
 
             <button
               className="ai-send-button"
               onClick={handleSend}
-              disabled={
-                loading ||
-                !inputValue.trim()
-              }
+              disabled={!canSend}
             >
-
-              {loading
-                ? "思考中..."
-                : "发送"}
-
+              {loading ? "思考中…" : wait ? wait + " 秒" : "发送"}
             </button>
 
           </div>
 
 
           <div className="ai-input-tip">
-            Enter 发送 · Shift + Enter 换行
+            {quota === "guest" ? <button onClick={() => navigate("/?next=ai")}>登录后使用 AI 助手</button>
+              : quota === "offline" ? <button onClick={refresh}>额度加载失败，点击重试</button>
+              : !quota ? "正在获取额度…" : <>
+                今日剩余 {quota.remaining} / {quota.limit} 字
+                {count > 0 && <span className={count > quota.remaining ? "ai-over" : ""}> · 本次 {count} 字{count > quota.remaining && "，超出额度"}</span>}
+                <br />每 10 秒可发送一次 · 北京时间 00:00 重置
+              </>}
+            {error && <div className="ai-over" role="alert">{error}</div>}
           </div>
 
         </div>

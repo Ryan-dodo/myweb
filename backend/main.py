@@ -1,3 +1,4 @@
+import ai_quota
 import json
 from gallery import router, start_session, identity, lock
 from photo_storage import ORIGINALS, PREVIEWS, META, migrate
@@ -30,6 +31,7 @@ from dotenv import load_dotenv
 
 @asynccontextmanager
 async def lifespan(app):
+    ai_quota.initialize()
     migrate()
     yield
 
@@ -449,6 +451,8 @@ DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY")
 
 client = OpenAI(
     api_key=DEEPSEEK_API_KEY,
+    max_retries=0,
+    timeout=100,
     base_url="https://api.deepseek.com",
 )
 
@@ -457,84 +461,42 @@ client = OpenAI(
 # AI 对话
 # ========================================
 
+def ai_account(request: Request):
+    uid, _ = identity(request)
+    if not uid:
+        raise HTTPException(401, "请先登录后使用 AI 助手")
+    return uid
+
+
+@app.get("/api/ai/quota")
+def ai_status(request: Request):
+    return JSONResponse(ai_quota.quota(ai_account(request)), headers={"Cache-Control": "no-store"})
+
+
 @app.post("/api/ai/chat")
-def ai_chat(data: dict):
-
-    print("收到 AI 请求")
-    print("请求数据：", data)
-
+def ai_chat(request: Request, data: dict):
+    uid = ai_account(request)
     message = data.get("message")
-    user_id = data.get("user_id")
-
-    # 检查消息
-    if not message:
-        return {
-            "success": False,
-            "message": "消息不能为空",
-        }
-
-    print("用户ID：", user_id)
-    print("用户消息：", message)
-
-
+    if not isinstance(message, str) or not message.strip():
+        raise HTTPException(400, "请输入有效消息")
+    message = message.strip()
+    day = ai_quota.quota(uid, len(message))
     try:
-
-        # ========================================
-        # 调用 DeepSeek
-        # ========================================
-
         response = client.chat.completions.create(
             model="deepseek-flash",
-
             messages=[
-                {
-                    "role": "system",
-                    "content": "你是一个 helpful assistant。",
-                },
-                {
-                    "role": "user",
-                    "content": message,
-                },
+                {"role": "system", "content": "你是一个 helpful assistant。"},
+                {"role": "user", "content": message},
             ],
-
+            max_tokens=1024,
             reasoning_effort="high",
-
-            extra_body={
-                "thinking": {
-                    "type": "enabled"
-                }
-            },
-
+            extra_body={"thinking": {"type": "enabled"}},
             stream=False,
         )
-
-
-        # ========================================
-        # 获取 AI 回复
-        # ========================================
-
-        ai_message = (
-            response
-            .choices[0]
-            .message
-            .content
-        )
-
-
-        print("AI 回复：", ai_message)
-
-
-        return {
-            "success": True,
-            "message": ai_message,
-        }
-
-
-    except Exception as error:
-
-        print("DeepSeek API 调用失败：", error)
-
-        return {
-            "success": False,
-            "message": "AI 服务调用失败",
-        }
+        reply = response.choices[0].message.content
+        if not reply:
+            raise ValueError("Empty AI reply")
+    except Exception:
+        ai_quota.refund(uid, day, len(message))
+        raise HTTPException(502, "AI 服务暂时不可用，本次未扣字数") from None
+    return {"success": True, "message": reply}
