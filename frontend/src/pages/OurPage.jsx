@@ -1,372 +1,213 @@
-// OurPage.jsx
-import { useState, useRef, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowLeftOutlined, SettingOutlined, SmileOutlined, SendOutlined, TeamOutlined } from "@ant-design/icons";
+import api from "@/api/axios";
 import "./OurPage.css";
-import api from '@/api/axios'; // 引入和 LoginForm 统一的 api 实例
-// FastAPI 地址
-// const API_BASE_URL = "http://127.0.0.1:8000";
-// const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
-// 模拟群成员数据
-// 注意：这里的 id 必须和数据库 users 表中的 id 对应
-const groupMembers = [
-  { id: 1, name: "张三", avatar: "🧑", color: "#58a6ff" },
-  { id: 2, name: "李四", avatar: "👩", color: "#d2a8ff" },
-  { id: 3, name: "王五", avatar: "🧔", color: "#3fb950" },
-  { id: 4, name: "赵六", avatar: "👨‍💻", color: "#f778ba" },
-  { id: 5, name: "我", avatar: "😎", color: "#ffa657", isMe: true },
-];
 
-const emojis = [
-  "😀",
-  "😂",
-  "🤣",
-  "😍",
-  "🥰",
-  "😘",
-  "👍",
-  "👎",
-  "🎉",
-  "🔥",
-  "❤️",
-  "💯",
-  "🏀",
-  "⚽",
-  "🎮",
-  "💻",
-];
+const emojis = ["😀","😂","🤣","😍","🥰","😘","👍","👎","🎉","🔥","❤️","💯","🏀","⚽","🎮","💻"];
+const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit" });
 
-function OurPage() {
-  const [messages, setMessages] = useState([]);
-  const [inputText, setInputText] = useState("");
-  const [showEmoji, setShowEmoji] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [sending, setSending] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
-
-  const messagesEndRef = useRef(null);
-  const navigate = useNavigate();
-
-  // 从 localStorage 获取当前登录用户 ID
-  const userInfo = JSON.parse(
-  localStorage.getItem("userInfo")
-);
-
-const currentUserId = userInfo?.id;
-
-  // 自动滚动到底部
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({
-      behavior: "smooth",
-    });
-  }, [messages]);
-
-  // 获取发送者信息
-  const getSender = (senderId, senderName) => {
-    const localSender = groupMembers.find(
-      (member) => member.id === senderId
-    );
-
-    // 如果本地没有对应成员，就使用后端返回的用户名
-    if (localSender) {
-      return localSender;
+function RoomSettings({ room, close, renamed }) {
+  const dialog = useRef(null);
+  const [name, setName] = useState(room.name);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { dialog.current.showModal(); }, []);
+  async function save(event) {
+    event.preventDefault();
+    if (!room.canRename || busy || !name.trim()) return;
+    setBusy(true);
+    try {
+      const result = await api.post("/api/chat/settings", { name: name.trim() });
+      renamed(result.name);
+      close();
+    } catch (err) {
+      setError(err.response?.data?.detail || "保存失败，请稍后重试");
+      setBusy(false);
     }
-
-    return {
-      id: senderId,
-      name: senderName || `用户${senderId}`,
-      avatar: "🙂",
-      color: "#8b949e",
-    };
-  };
-
-  // 将后端消息转换为前端页面需要的格式
-  const convertMessage = (message) => {
-    const createdTime = message.created_at
-      ? new Date(message.created_at).toLocaleTimeString("zh-CN", {
-          hour: "2-digit",
-          minute: "2-digit",
-        })
-      : "";
-
-    return {
-      id: message.id,
-      senderId: message.sender_id,
-      senderName: message.sender_name,
-      text: message.content,
-      time: createdTime,
-    };
-  };
-
-  // 获取历史聊天记录
- const loadMessages = async () => {
-  try {
-    setLoading(true);
-    setErrorMessage("");
-
-    const data = await api.get('/api/chat/messages');  // ✅ 改用 api
-
-    if (data.success) {                               // ✅ 不再 .data.data
-      const backendMessages = data.data || [];
-      const frontendMessages = backendMessages.map(convertMessage);
-      setMessages(frontendMessages);
-    } else {
-      setErrorMessage(data.message || "获取聊天记录失败"); // ✅
-    }
-  } catch (error) {
-    console.error("获取聊天记录失败：", error);
-    setErrorMessage("无法连接聊天服务器");
-  } finally {
-    setLoading(false);
   }
-};
-
-  // 页面第一次加载时获取聊天记录
-  useEffect(() => {
-    loadMessages();
-  }, []);
-
-  // 发送消息
-  const handleSend = async () => {
-  const content = inputText.trim();
-  if (!content) return;
-  if (!currentUserId) {
-    alert("没有获取到当前用户信息，请重新登录");
-    return;
-  }
-
-  try {
-    setSending(true);
-    setErrorMessage("");
-
-    const data = await api.post('/api/chat/messages', {  // ✅ 改用 api
-      sender_id: currentUserId,
-      content: content,
-    });
-
-    if (data.success) {                                  // ✅
-      const newMessage = convertMessage(data.data);      // ✅
-      setMessages((prevMessages) => [...prevMessages, newMessage]);
-      setInputText("");
-      setShowEmoji(false);
-    } else {
-      alert(data.message || "发送失败");                   // ✅
-    }
-  } catch (error) {
-    console.error("发送消息失败：", error);
-    if (error.response) {
-      alert(error.response?.data?.message || "服务器处理失败");
-    } else {
-      alert("无法连接聊天服务器");
-    }
-  } finally {
-    setSending(false);
-  }
-};
-
-  // 回车发送
-  const handleKeyDown = (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
-  };
-
-  return (
-    <div className="chat-page-container">
-      {/* 背景光晕 */}
-
-      <div className="glow glow-1"></div>
-      <div className="glow glow-2"></div>
-      <div className="glow glow-3"></div>
-
-
-      {/* 主聊天容器 */}
-      <div className="chat-glass-card">
-        <div className="page-title">
-      <h1>聊天室</h1>
+  return <dialog ref={dialog} aria-labelledby="room-title" onCancel={close}>
+    <form onSubmit={save}>
+      <h2 id="room-title">群设置</h2>
+      <label>群名称
+        <input value={name} readOnly={!room.canRename} onChange={e => setName(e.target.value)} />
+      </label>
+      <p>{room.canRename ? "最多 30 个字符，修改后所有人可见。" : "只有管理员可以修改群名。"}</p>
+      <p>公开群聊 · 访客可查看历史消息，登录后可发言。</p>
+      {error && <p role="alert">{error}</p>}
+      <div>
+        <button type="button" onClick={close}>{room.canRename ? "取消" : "关闭"}</button>
+        {room.canRename && <button className="room-primary" disabled={busy || !name.trim() || Array.from(name.trim()).length > 30}>保存</button>}
       </div>
-
-        {/* 顶部群聊标题栏 */}
-        <div className="chat-header">
-          <div className="header-left">
-            <span
-              className="back-btn"
-              onClick={() => navigate(-1)}
-            >
-              ←
-            </span>
-
-            <div className="group-info">
-              <h2 className="group-name">🏀 周末打球群</h2>
-              <span className="member-count">
-                {groupMembers.length} 人
-              </span>
-            </div>
-          </div>
-
-          <div className="header-right">
-            <button className="header-btn" title="群设置">
-              ⚙️
-            </button>
-          </div>
-        </div>
-
-        {/* 群成员头像栏 */}
-        <div className="member-avatars">
-          {groupMembers.map((member) => (
-            <div
-              key={member.id}
-              className="member-avatar"
-              title={member.name}
-            >
-              <span className="avatar-emoji">
-                {member.avatar}
-              </span>
-              <span className="avatar-name">
-                {member.name}
-              </span>
-            </div>
-          ))}
-        </div>
-
-        {/* 消息列表区 */}
-        <div className="messages-container">
-          {loading && (
-            <div className="chat-status">
-              正在加载聊天记录...
-            </div>
-          )}
-
-          {!loading && messages.length === 0 && (
-            <div className="chat-status">
-              暂无聊天记录，发送第一条消息吧
-            </div>
-          )}
-
-          {errorMessage && (
-            <div className="chat-error">
-              {errorMessage}
-            </div>
-          )}
-
-          {messages.map((msg) => {
-            const sender = getSender(
-              msg.senderId,
-              msg.senderName
-            );
-
-            // 直接根据数据库用户 ID 判断是不是当前登录用户
-            const isMe = msg.senderId === currentUserId;
-
-            return (
-              <div
-                key={msg.id}
-                className={`message-row ${
-                  isMe ? "message-right" : "message-left"
-                }`}
-              >
-                {!isMe && (
-                  <div
-                    className="message-avatar"
-                    style={{
-                      backgroundColor: sender.color,
-                    }}
-                  >
-                    {sender.avatar}
-                  </div>
-                )}
-
-                <div className="message-content">
-                  {!isMe && (
-                    <span className="sender-name">
-                      {sender.name}
-                    </span>
-                  )}
-
-                  <div
-                    className={`message-bubble ${
-                      isMe
-                        ? "bubble-me"
-                        : "bubble-other"
-                    }`}
-                  >
-                    {msg.text}
-                  </div>
-
-                  <span className="message-time">
-                    {msg.time}
-                  </span>
-                </div>
-
-                {isMe && (
-                  <div
-                    className="message-avatar"
-                    style={{
-                      backgroundColor: sender.color,
-                    }}
-                  >
-                    {sender.avatar}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-
-          <div ref={messagesEndRef}></div>
-        </div>
-
-        {/* 底部输入区 */}
-        <div className="chat-input-area">
-          {/* 表情面板 */}
-          {showEmoji && (
-            <div className="emoji-panel">
-              {emojis.map((emoji, index) => (
-                <button
-                  key={index}
-                  className="emoji-btn"
-                  onClick={() =>
-                    setInputText((prev) => prev + emoji)
-                  }
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className="input-row">
-            <button
-              className="tool-btn emoji-toggle"
-              onClick={() => setShowEmoji((prev) => !prev)}
-              title="表情"
-            >
-              😊
-            </button>
-
-            <textarea
-              className="chat-textarea"
-              placeholder="输入消息..."
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              onKeyDown={handleKeyDown}
-              rows={1}
-            />
-
-            <button
-              className={`send-btn ${
-                inputText.trim() ? "send-active" : ""
-              }`}
-              onClick={handleSend}
-              disabled={!inputText.trim() || sending}
-            >
-              {sending ? "发送中..." : "发送"}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+    </form>
+  </dialog>;
 }
 
-export default OurPage;
+export default function OurPage() {
+  const [room, setRoom] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [more, setMore] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [emoji, setEmoji] = useState(false);
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const [error, setError] = useState("");
+  const [unread, setUnread] = useState(false);
+  const list = useRef(null);
+  const page = useRef(null);
+  const pinned = useRef(true);
+  const anchor = useRef(null);
+  const latest = useRef(0);
+  const version = useRef(0);
+  const historyLoaded = useRef(false);
+
+  const refresh = useCallback(async (before) => {
+    const token = ++version.current;
+    try {
+      const result = await api.get("/api/chat/messages", { params: { before } });
+      if (token !== version.current) return;
+      const rows = result.data;
+      setOffline(false);
+      setRoom({ name: result.name, viewer: result.viewer, canRename: result.canRename });
+      if (before) {
+        historyLoaded.current = true;
+        const node = list.current;
+        anchor.current = node.scrollHeight - node.scrollTop;
+        setMore(result.more);
+        setMessages(old => [...rows, ...old.filter(m => m.id >= before)]);
+      } else {
+        if (!historyLoaded.current) setMore(result.more);
+        const last = rows.at(-1)?.id ?? 0;
+        if (!pinned.current && last > latest.current) setUnread(true);
+        latest.current = last;
+        setMessages(old => result.more ? [...old.filter(m => m.id < rows[0].id), ...rows] : rows);
+      }
+    } catch {
+      if (token === version.current) setOffline(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    let stopped = false;
+    let timer;
+    async function poll() {
+      if (!document.hidden && !anchor.current) await refresh();
+      if (!stopped) timer = setTimeout(poll, 4000);
+    }
+    poll();
+    return () => { stopped = true; version.current++; clearTimeout(timer); };
+  }, [refresh]);
+
+  // Only scroll the message list. The document and composer stay in place.
+  useLayoutEffect(() => {
+    const node = list.current;
+    if (anchor.current !== null) {
+      node.scrollTop = node.scrollHeight - anchor.current;
+      anchor.current = null;
+    } else if (pinned.current) node.scrollTop = node.scrollHeight;
+  }, [messages, emoji, error, offline]);
+
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    const root = page.current;
+    function fit() {
+      root.style.height = (viewport?.height ?? window.innerHeight) + "px";
+      root.style.top = (viewport?.offsetTop ?? 0) + "px";
+      if (pinned.current) list.current.scrollTop = list.current.scrollHeight;
+    }
+    fit();
+    viewport?.addEventListener("resize", fit);
+    viewport?.addEventListener("scroll", fit);
+    window.addEventListener("resize", fit);
+    return () => {
+      viewport?.removeEventListener("resize", fit);
+      viewport?.removeEventListener("scroll", fit);
+      window.removeEventListener("resize", fit);
+    };
+  }, []);
+
+  function bottom() {
+    pinned.current = true;
+    list.current.scrollTop = list.current.scrollHeight;
+    setUnread(false);
+  }
+
+  async function send() {
+    if (sending || !text.trim()) return;
+    setSending(true);
+    setError("");
+    try {
+      const result = await api.post("/api/chat/messages", { content: text.trim() });
+      if (!result.success) return setError(result.message);
+      version.current++;
+      setText("");
+      setEmoji(false);
+      bottom();
+      setMessages(old => old.some(m => m.id === result.data.id) ? old : [...old, result.data]);
+      await refresh();
+    } catch (err) {
+      setError(err.response?.data?.detail || "发送失败，请重试");
+      if (err.response?.status === 401) refresh();
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return <main className="public-room" ref={page}>
+    <section className="room-card">
+      <header>
+        <Link to="/guide" aria-label="返回导航"><ArrowLeftOutlined /></Link>
+        <div className="room-heading">
+          <h1>{room?.name || "聊天室"}</h1>
+          <small><TeamOutlined /> 公开群聊</small>
+        </div>
+        <button aria-label="群设置" title="群设置" disabled={!room} onClick={() => setSettings(true)}><SettingOutlined /></button>
+      </header>
+      {offline && <div role="status">连接异常，正在重试…</div>}
+      <div className="room-feed" ref={list} role="log" aria-label="群聊消息" aria-live="off"
+        onScroll={e => {
+          const node = e.currentTarget;
+          pinned.current = node.scrollHeight - node.scrollTop - node.clientHeight < 36;
+          if (pinned.current) setUnread(false);
+        }}>
+        {more && <button className="room-history" onClick={() => refresh(messages[0]?.id)}>查看更早消息</button>}
+        {!messages.length && <p>{room ? "还没有消息，来打个招呼吧" : "正在加载聊天记录…"}</p>}
+        {messages.map(m => {
+          const mine = room?.viewer === m.sender_id;
+          const date = new Date(m.created_at + "Z");
+          return <article key={m.id} className={mine ? "mine" : ""}>
+            <span className="room-avatar" style={{ "--hue": (m.sender_id * 83 + 120) % 360 }}>
+              {Array.from(m.sender_name || "友")[0]}
+            </span>
+            <div>
+              <small>{mine ? "我" : m.sender_name} <time title={date.toLocaleString()}>{clock.format(date)}</time></small>
+              <div className="room-bubble">{m.content}</div>
+            </div>
+          </article>;
+        })}
+      </div>
+      <footer>
+        {unread && <button className="room-new" onClick={bottom}>↓ 有新消息</button>}
+        {error && <p role="alert">{error}</p>}
+        {room?.viewer ? <>
+          {emoji && <div className="room-emojis">{emojis.map(icon =>
+            <button key={icon} disabled={sending} onClick={() => setText(v => v + icon)}>{icon}</button>)}</div>}
+          <div className="room-compose">
+            <button aria-label="表情" aria-expanded={emoji} onClick={() => setEmoji(!emoji)}><SmileOutlined /></button>
+            <textarea aria-label="消息" placeholder="输入消息…" rows={1} value={text} readOnly={sending}
+              onChange={e => setText(e.target.value)} onKeyDown={e => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  send();
+                }
+              }} />
+            <button className="room-primary" disabled={sending || !text.trim()} onClick={send}><SendOutlined /> 发送</button>
+          </div>
+        </> : room && <Link to="/?next=ourpage">登录后参与聊天 →</Link>}
+      </footer>
+    </section>
+    {settings && <RoomSettings room={room} close={() => setSettings(false)}
+      renamed={name => { version.current++; setRoom(old => ({ ...old, name })); }} />}
+  </main>;
+}

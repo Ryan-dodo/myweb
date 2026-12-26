@@ -43,7 +43,7 @@ function LoginForm({ onSwitchRegister }) {
         );
 
         const next = new URLSearchParams(window.location.search).get("next");
-        navigate(next === "ai" ? "/ai" : next === "files" ? "/files" : "/logined");
+        navigate(["ai", "files", "ourpage"].includes(next) ? "/" + next : "/logined");
 
       } else {
         // 登录失败

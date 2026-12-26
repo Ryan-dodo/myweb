@@ -129,6 +129,12 @@ class Message(Base):
 # 初始化数据库
 # ═══════════════════════════════════════
 
+class ChatRoom(Base):
+    __tablename__ = "chat_room"
+    id = Column(Integer, primary_key=True)
+    name = Column(String(30), nullable=False)
+
+
 def init_database():
     """创建不存在的表"""
     Base.metadata.create_all(engine)

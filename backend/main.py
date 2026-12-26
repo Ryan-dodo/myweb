@@ -25,6 +25,7 @@ from database import (
     SessionLocal,
     User,
     Message,
+    ChatRoom,
 )
 import os
 from dotenv import load_dotenv
@@ -188,34 +189,29 @@ def login(data: dict, response: Response):
 # ═══════════════════════════════════════
 
 
+@app.post("/api/chat/settings")
+def rename_room(request: Request, data: dict):
+    uid, admin = identity(request)
+    if not uid or not admin:
+        raise HTTPException(403, "仅管理员可以修改群名")
+    name = data.get("name")
+    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 30 or not name.strip().isprintable():
+        raise HTTPException(400, "群名请填写 1 至 30 个可显示字符")
+    with SessionLocal() as session:
+        session.merge(ChatRoom(id=1, name=name.strip()))
+        session.commit()
+    return {"name": name.strip()}
+
+
 @app.post("/api/chat/messages")
-def create_message(data: dict):
-    """
-    发送聊天消息
-    """
-
-    sender_id = data.get("sender_id")
-    content = data.get("content")
-
-    print("收到发送消息请求")
-    print("发送者ID：", sender_id)
-    print("消息内容：", content)
-
-    # 基础检查
+def create_message(request: Request, data: dict):
+    sender_id, _ = identity(request)
     if not sender_id:
-        return {
-            "success": False,
-            "message": "用户ID不能为空"
-        }
-
-    if not content or not content.strip():
-        return {
-            "success": False,
-            "message": "消息不能为空"
-        }
-
+        raise HTTPException(401, "请登录后发言")
+    content = data.get("content")
+    if not isinstance(content, str) or not content.strip():
+        raise HTTPException(400, "消息不能为空")
     content = content.strip()
-
     with SessionLocal() as session:
 
         # 查询发送者
@@ -258,78 +254,31 @@ def create_message(data: dict):
 
 
 @app.get("/api/chat/messages")
-def get_messages(
-    limit: int = 50,
-    offset: int = 0
-):
-    """
-    获取聊天记录
-
-    limit:
-        获取多少条消息，默认50条
-
-    offset:
-        从第几条开始，默认0
-    """
-
-    # 防止前端传入奇怪的参数
-    if limit < 1:
-        limit = 1
-
-    if limit > 100:
-        limit = 100
-
-    if offset < 0:
-        offset = 0
-
+def get_messages(request: Request, response: Response, limit: int = 50,
+                 offset: int = 0, before: int | None = None):
+    uid, admin = identity(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    limit = max(1, min(limit, 100))
     with SessionLocal() as session:
-
-        messages = (
-            session.query(Message)
-            .join(User, Message.sender_id == User.id)
-            .order_by(
-                Message.created_at.asc(),
-                Message.id.asc()
-            )
-            .offset(offset)
-            .limit(limit)
-            .all()
-        )
-
-        message_list = []
-
-        for message in messages:
-
-            message_list.append({
-                "id": message.id,
-                "sender_id": message.sender_id,
-                "sender_name": message.sender.username,
-                "content": message.content,
-                "created_at": message.created_at
-            })
-
-        return {
-            "success": True,
-            "data": message_list,
-            "total": len(message_list)
-        }
+        room = session.get(ChatRoom, 1)
+        query = session.query(Message, User.username).join(User, Message.sender_id == User.id)
+        if before is not None:
+            query = query.filter(Message.id < before)
+        rows = query.order_by(Message.id.desc()).offset(max(0, offset)).limit(limit + 1).all()
+        messages = [
+            dict(id=m.id, sender_id=m.sender_id, sender_name=name,
+                 content=m.content, created_at=m.created_at)
+            for m, name in reversed(rows[:limit])
+        ]
+        return dict(success=True, data=messages, total=len(messages), more=len(rows) > limit,
+                    name=room.name if room else "🏀 周末打球群", viewer=uid, canRename=admin)
 
 
 @app.delete("/api/chat/messages/{message_id}")
-def delete_message(
-    message_id: int,
-    user_id: int
-):
-    """
-    删除聊天消息
-
-    只有发送者本人可以删除自己的消息。
-    """
-
-    print("收到删除消息请求")
-    print("消息ID：", message_id)
-    print("用户ID：", user_id)
-
+def delete_message(message_id: int, request: Request):
+    user_id, _ = identity(request)
+    if not user_id:
+        raise HTTPException(401, "请先登录")
     with SessionLocal() as session:
 
         # 查询消息
