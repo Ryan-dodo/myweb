@@ -80,3 +80,7 @@
 @keyframes plate-drop {to {transform:translateY(125cqw) rotate(var(--spin));visibility:hidden}}
 @keyframes box-pop {from {transform:scale(.75)} 75% {transform:scale(1.05)}}
 @media(prefers-reduced-motion:reduce){.bolt-page * {animation-duration:.01s!important}}
+.bolt-hole button[data-queued] .bolt-head {
+  outline: 2px solid white;
+  transform: scale(.88) rotate(-30deg);
+}

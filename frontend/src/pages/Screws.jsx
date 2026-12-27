@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link } from "react-router-dom";
 import { ArrowLeftOutlined, QuestionCircleOutlined, ReloadOutlined } from "@ant-design/icons";
 import { available, capacity, colors, newGame, take } from "./screwGame";
@@ -26,13 +27,13 @@ export default function Screws() {
   const [start,setStart] = useState(() => newGame());
   const [game,setGame] = useState(start);
   const [panel,setPanel] = useState("");
-  const busy = useRef(false);
+  const queue = useRef(new Map());
   const screen = useRef(null);
   const left = game.paint.length-game.removed.size;
   const danger = game.idle.length === capacity-1;
 
   function reset(next) {
-    if (busy.current) return;
+    if (queue.current.size) return;
     const fresh = next ? newGame(game.level + 1) : start;
     setStart(fresh);
     setGame(fresh);
@@ -40,8 +41,33 @@ export default function Screws() {
   }
 
   async function remove(event,bolt) {
-    if (busy.current || panel || !available(game,bolt)) return;
-    busy.current = true;
+    const pending = queue.current;
+    if (panel || !available(game,bolt) || pending.has(bolt.id)) return;
+    const button = event.currentTarget;
+    pending.set(bolt.id, {bolt, button});
+    if (pending.size > 1) {
+      button.dataset.queued = "true";
+      return;
+    }
+
+    // Keep the active bolt in the map to deduplicate taps throughout its flight.
+    let board = game;
+    try {
+      for (const item of pending.values()) {
+        if (!screen.current || board.result) break;
+        delete item.button.dataset.queued;
+        if (available(board,item.bolt)) {
+          board = await playMove(board,item.bolt,item.button);
+        }
+        pending.delete(item.bolt.id);
+      }
+    } finally {
+      for (const item of pending.values()) delete item.button.dataset.queued;
+      pending.clear();
+    }
+  }
+
+  async function playMove(game,bolt,button) {
     const frames = [];
     const next = take(game,bolt,frames);
     const fast = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -64,11 +90,11 @@ export default function Screws() {
         {transform:"rotate(0deg)"},
         {transform:"scale(1.16) rotate(-160deg)",offset:0.32},
         {transform:"translate("+dx+"px,"+dy+"px) scale("+to.width/from.width+") rotate(-400deg)"}
-      ],{duration:fast ? 1 : 300,easing:"ease-in"}).finished.catch(()=>{});
+      ],{duration:fast ? 1 : queue.current.size > 1 ? 150 : 300,easing:"ease-in"}).finished.catch(()=>{});
       fly.remove();
     }
     const first = frames.shift();
-    await transfer(event.currentTarget.firstElementChild, first
+    await transfer(button.firstElementChild, first
       ? targetSlot(first.index, game.boxes[first.index].count)
       : targetSlot(-1,game.idle.length));
     if (!screen.current) return;
@@ -92,8 +118,9 @@ export default function Screws() {
         await pause(next.result === "won" ? 620 : 320);
       }
     }
-    setGame(next);
-    busy.current = false;
+    // The next flight must target slots from the newly rendered boxes.
+    if (screen.current) flushSync(() => setGame(next));
+    return next;
   }
 
   return <main className="bolt-page" ref={screen}>
@@ -101,8 +128,8 @@ export default function Screws() {
       <nav>
         <Link to="/guide" aria-label="返回导航"><ArrowLeftOutlined /></Link>
         <h1>拆螺丝</h1>
-        <button aria-label="玩法说明" onClick={()=>!busy.current && setPanel("help")}><QuestionCircleOutlined /></button>
-        <button aria-label="重新开始" onClick={()=>!busy.current && setPanel("restart")}><ReloadOutlined /></button>
+        <button aria-label="玩法说明" onClick={()=>!queue.current.size && setPanel("help")}><QuestionCircleOutlined /></button>
+        <button aria-label="重新开始" onClick={()=>!queue.current.size && setPanel("restart")}><ReloadOutlined /></button>
       </nav>
       <div className="bolt-status">
         <b>第 {game.level} 关</b>
