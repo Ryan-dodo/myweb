@@ -45,11 +45,16 @@
   border:1px solid #ffffff21;border-radius:28px;box-shadow:inset 0 5px 18px #030914a1;
 }
 .bolt-plate {
-  position:absolute;isolation:isolate;border-radius:999px;
+  position:absolute;isolation:isolate;pointer-events:none;
+}
+.bolt-material {
+  position:absolute;inset:0;
   background:linear-gradient(140deg,#ffffff57,transparent 44%,#13285823),color-mix(in srgb,var(--tint) 82%,transparent);
   box-shadow:inset 0 0 0 2px #fff9,inset 0 -5px 7px #172a4936,inset 0 4px 6px #ffffff70,0 4px color-mix(in srgb,var(--tint),black 42%),0 8px 10px #08112073;
 }
-.bolt-plate:before {content:"";position:absolute;inset:6px;border:1px solid #ffffff45;border-radius:inherit}
+.bolt-material svg {width:100%;height:100%}
+.bolt-material:not(:has(svg)):before {content:"";position:absolute;inset:6px;border:1px solid #ffffff45;border-radius:inherit}
+.bolt-hole button:enabled {pointer-events:auto}
 .bolt-hole {
   position:absolute;transform:translate(-50%,-50%);width:6cqw;aspect-ratio:1;
   border-radius:50%;background:#142239ab;box-shadow:inset 0 3px 4px #0008,0 0 0 2px #fff9;
@@ -69,7 +74,6 @@
 .bolt-head:before,.bolt-head:after {content:"";grid-area:1/1;background:color-mix(in srgb,var(--tone) 32%,#081328);border-radius:2px;width:55%;height:15%}
 .bolt-head:after {transform:rotate(90deg)}
 .bolt-slot .bolt-head {animation:box-pop .22s ease-out}
-.bolt-plate.fallen {pointer-events:none;animation:plate-drop .62s cubic-bezier(.4,0,.9,.45) forwards}
 .bolt-machine p {margin:10px 0 0;color:#bdd2e7;font-size:13px}
 .bolt-overlay {position:fixed;inset:0;z-index:60;background:#060f20c9;display:grid;place-items:center;backdrop-filter:blur(6px)}
 .bolt-overlay section {width:min(88vw,340px);padding:26px 22px;border-radius:24px;border:1px solid #ffffff25;background:#182d44}
@@ -77,7 +81,6 @@
 .bolt-overlay p {line-height:1.8;color:#c1d5ed}
 .bolt-overlay button {width:44%;margin:3%;font-size:15px}
 .bolt-overlay button:last-child {background:#68edd3;color:#0b2833;font-weight:bold}
-@keyframes plate-drop {to {transform:translateY(125cqw) rotate(var(--spin));visibility:hidden}}
 @keyframes box-pop {from {transform:scale(.75)} 75% {transform:scale(1.05)}}
 @media(prefers-reduced-motion:reduce){.bolt-page * {animation-duration:.01s!important}}
 .bolt-hole button[data-queued] .bolt-head {

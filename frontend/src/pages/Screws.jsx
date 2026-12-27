@@ -1,8 +1,8 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link } from "react-router-dom";
 import { ArrowLeftOutlined, QuestionCircleOutlined, ReloadOutlined } from "@ant-design/icons";
-import { available, capacity, colors, newGame, take } from "./screwGame";
+import { available, capacity, colors, newGame, positions, take } from "./screwGame";
 import "./screws.css";
 
 const tones = ["#ff5366","#4296ff","#ffcc31","#36df9a","#b482ff","#ff8732"];
@@ -40,11 +40,12 @@ export default function Screws() {
     setPanel("");
   }
 
-  async function remove(event,bolt) {
+  async function remove(event,bolt,poses) {
     const pending = queue.current;
-    if (panel || !available(game,bolt) || pending.has(bolt.id)) return;
+    if (panel || !available(game,bolt,poses) || pending.has(bolt.id)) return;
     const button = event.currentTarget;
-    pending.set(bolt.id, {bolt, button});
+    // Validate against the geometry at tap time, even if the animation queue is busy.
+    pending.set(bolt.id, {bolt, button, poses});
     if (pending.size > 1) {
       button.dataset.queued = "true";
       return;
@@ -56,8 +57,8 @@ export default function Screws() {
       for (const item of pending.values()) {
         if (!screen.current || board.result) break;
         delete item.button.dataset.queued;
-        if (available(board,item.bolt)) {
-          board = await playMove(board,item.bolt,item.button);
+        if (available(board,item.bolt,item.poses)) {
+          board = await playMove(board,item.bolt,item.button,item.poses);
         }
         pending.delete(item.bolt.id);
       }
@@ -67,9 +68,9 @@ export default function Screws() {
     }
   }
 
-  async function playMove(game,bolt,button) {
+  async function playMove(game,bolt,button,poses) {
     const frames = [];
-    const next = take(game,bolt,frames);
+    const index = game.boxes.findIndex(box => box?.color === game.paint[bolt.id]);
     const fast = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const root = screen.current;
     const targetSlot = (index,count) => index < 0
@@ -93,11 +94,12 @@ export default function Screws() {
       ],{duration:fast ? 1 : queue.current.size > 1 ? 150 : 300,easing:"ease-in"}).finished.catch(()=>{});
       fly.remove();
     }
-    const first = frames.shift();
-    await transfer(button.firstElementChild, first
-      ? targetSlot(first.index, game.boxes[first.index].count)
+    await transfer(button.firstElementChild, index >= 0
+      ? targetSlot(index,game.boxes[index].count)
       : targetSlot(-1,game.idle.length));
     if (!screen.current) return;
+    const next = take(game,bolt,frames,performance.now(),poses);
+    const first = frames.shift();
     if (!fast) {
       let current = first;
       for (const frame of frames) {
@@ -115,7 +117,7 @@ export default function Screws() {
       }
       if (next.result) {
         setGame({...next,result:null});
-        await pause(next.result === "won" ? 620 : 320);
+        await pause(next.result === "won" ? 900 : 320);
       }
     }
     // The next flight must target slots from the newly rendered boxes.
@@ -146,33 +148,64 @@ export default function Screws() {
         </span>)}
         <small>{game.idle.length}/{capacity}</small>
       </div>
-      <div className="bolt-board" key={game.level}>
-        {game.plates.map((p,i)=><div key={i} className={"bolt-plate"+(game.fallen.has(i)?" fallen":"")}
-          style={{left:percent(p.x-p.w/2),top:percent(p.y-p.h/2),width:percent(p.w),height:percent(p.h),
-            "--tint":p.tint,"--spin":i%2 ? "36deg":"-36deg"}}>
-          {p.bolts.map(b=>{
-            const color=game.paint[b.id];
-            const empty=game.removed.has(b.id);
-            const blocked=!available(game,b);
-            return <div className="bolt-hole" key={b.id} style={{
-              left:50+(b.x-p.x)*100/p.w+"%",top:50+(b.y-p.y)*100/p.h+"%"}}>
-              {!empty && <button disabled={blocked || !!panel} data-bolt={b.id}
-                aria-label={colors[color]+"色螺丝"+(blocked?"，已遮挡":"")}
-                onClick={e=>remove(e,b)}><Screw color={color} /></button>}
-            </div>;
-          })}
-        </div>)}
-      </div>
+      <Board key={game.level} game={game} panel={panel} remove={remove} />
       <p role="status">{danger ? "只剩 1 个空位，优先拆盒子对应的颜色" : "点击露出的螺丝 · 同色装满 3 颗自动换盒"}</p>
     </section>
     {(panel || game.result) && <div className="bolt-overlay">
       <section role="dialog" aria-modal="true" aria-labelledby="bolt-title">
         <h2 id="bolt-title">{game.result==="won"?"全部拆完！":game.result?"闲置区已满":panel==="help"?"玩法说明":"重新开始？"}</h2>
         <p>{game.result==="won"?"所有螺丝都已收好，挑战下一关吧。":game.result?"本局结束。再试一次，先收集盒子对应的颜色。":
-          panel==="help"?"点击没有被遮挡的螺丝，拆空的部件会掉落。同色螺丝装满 3 颗后换盒。没有对应盒子的螺丝会暂存，匹配新盒时自动转入。闲置区放满 5 颗就会失败。":"本关将恢复到初始布局。"}</p>
+          panel==="help"?"点击没有被遮挡的螺丝，只剩一颗时部件会绕它摆动，拆空后会掉落。同色螺丝装满 3 颗后换盒。没有对应盒子的螺丝会暂存，匹配新盒时自动转入。闲置区放满 5 颗就会失败。":"本关将恢复到初始布局。"}</p>
         {!game.result && <button onClick={()=>setPanel("")}>继续游戏</button>}
         {(game.result || panel==="restart") && <button onClick={()=>reset(game.result==="won")}>{game.result==="won"?"下一关":"重新挑战"}</button>}
       </section>
     </div>}
   </main>;
+}
+
+function Board({game,panel,remove}) {
+  const [time,setTime] = useState(0);
+  const poses=positions(game,time);
+  useLayoutEffect(() => {
+    let frame;
+    const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const end=game.motion.filter(Boolean).reduce((latest,m)=>Math.max(latest,m.start+(m.free?1200:5000)),0);
+    function tick(now) {
+      setTime(reduced ? Infinity : now);
+      if (!reduced && now<end) frame=requestAnimationFrame(tick);
+    }
+    frame=requestAnimationFrame(tick);
+    return ()=>cancelAnimationFrame(frame);
+  },[game.motion]);
+  return (
+      <div className="bolt-board" key={game.level}>
+        {game.plates.map((p,i)=>{
+          const pose = poses[i];
+          if (pose.gone) return null;
+          const polygon = p.vertices && "polygon("+p.vertices.map(([x,y]) =>
+            (50+x*100/p.w)+"% "+(50+y*100/p.h)+"%").join(",")+")";
+          return <div key={i} className="bolt-plate" data-plate={i}
+            style={{left:percent(p.x-p.w/2),top:percent(p.y-p.h/2),width:percent(p.w),height:percent(p.h),
+              transform:"translate("+((pose.x-p.x)*100/p.w)+"%,"+((pose.y-p.y)*100/p.h)+"%) rotate("+pose.angle+"rad)",
+              "--tint":p.tint}}>
+            <div className="bolt-material" style={{clipPath:polygon,borderRadius:polygon?0:p.radius/3.6+"cqw"}}>
+              {polygon && <svg viewBox="0 0 100 100" aria-hidden="true">
+                <polygon points={p.vertices.map(([x,y])=>[50+x*100/p.w,50+y*100/p.h].join(",")).join(" ")}
+                  fill="none" stroke="#ffffffaa" strokeWidth="4"/>
+              </svg>}
+            </div>
+          {p.bolts.map(b=>{
+            const color=game.paint[b.id];
+            const empty=game.removed.has(b.id);
+            const blocked=!available(game,b,poses);
+            return <div className="bolt-hole" key={b.id} style={{
+              left:50+(b.x-p.x)*100/p.w+"%",top:50+(b.y-p.y)*100/p.h+"%"}}>
+              {!empty && <button disabled={blocked || !!panel} data-bolt={b.id}
+                aria-label={colors[color]+"色螺丝"+(blocked?"，已遮挡":"")}
+                onClick={e=>remove(e,b,poses)}><Screw color={color} /></button>}
+            </div>;
+          })}
+        </div>;})}
+      </div>
+  );
 }

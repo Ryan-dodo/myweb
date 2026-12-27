@@ -42,3 +42,24 @@ test("generated games have a playable route, including the final box", () => {
     assert.deepEqual(state.boxes,[null,null]);
   }
 });
+
+import { covers, pendulum, poseAt, release, shape } from "../src/pages/platePhysics.js";
+
+test("pin stays fixed, occlusion follows the swing and release keeps momentum", () => {
+  const p=shape({x:180,y:180,w:328,h:60,radius:30});
+  const pin={x:46,y:180};
+  const motion=pendulum(p,pin,0);
+  for(const t of [0,125,310,900,1900,6000]) {
+    const pose=poseAt(p,motion,t);
+    assert(Math.abs(pose.x-134*Math.cos(pose.angle)-pin.x)<1e-6);
+    assert(Math.abs(pose.y-134*Math.sin(pose.angle)-pin.y)<1e-6);
+  }
+  const target={x:314,y:180};
+  assert(covers(p,poseAt(p,motion,0),target));
+  assert(!covers(p,poseAt(p,motion,6000),target));
+  const free=release(p,motion,300);
+  assert.equal(poseAt(p,free,300).angle,poseAt(p,motion,300).angle);
+  assert.notEqual(free.vx,0);
+  assert(poseAt(p,free,1100).y>360);
+  assert(poseAt(p,free,1800).gone);
+});
