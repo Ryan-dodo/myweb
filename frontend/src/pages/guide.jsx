@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import "./guide.css";
 
 const menuItems = [
+  { title: "拆螺丝", icon: "🔩", desc: "拆下部件，集齐同色螺丝", path: "/screws", color: "#50dfcc" },
   {
     title: "个人中心",
     icon: "👤",
@@ -100,7 +101,7 @@ export default function Guide() {
     // B002：显示部分
     visibleMenuItems = menuItems.filter((item) =>
       [
-        "/profile", "/files", "/dice",
+        "/profile", "/files", "/dice", "/screws",
         "/ourpage",
         "/todo",
       ].includes(item.path)
@@ -109,7 +110,7 @@ export default function Guide() {
     // 无邀请码 / 其他邀请码：只显示基础功能
     visibleMenuItems = menuItems.filter((item) =>
       [
-        "/profile", "/files", "/dice",
+        "/profile", "/files", "/dice", "/screws",
         "/ourpage",
       ].includes(item.path)
     );
