@@ -161,7 +161,7 @@ export default function Screws() {
       <section role="dialog" aria-modal="true" aria-labelledby="bolt-title">
         <h2 id="bolt-title">{game.result==="won"?"全部拆完！":game.result?"闲置区已满":panel==="help"?"玩法说明":"重新开始？"}</h2>
         <p>{game.result==="won"?"所有螺丝都已收好，挑战下一关吧。":game.result?"本局结束。再试一次，先收集盒子对应的颜色。":
-          panel==="help"?"点击没有被遮挡的螺丝，只剩一颗时部件会绕它摆动，拆空后会掉落。同色螺丝装满 3 颗后换盒。没有对应盒子的螺丝会暂存，匹配新盒时自动转入。闲置区放满 5 颗就会失败。":"本关将恢复到初始布局。"}</p>
+          panel==="help"?"点击没有被遮挡的螺丝，拆掉 4 块和 9 块时会出现新零件。只剩一颗时部件会绕它摆动，拆空后会掉落。同色螺丝装满 3 颗后换盒。没有对应盒子的螺丝会暂存，匹配新盒时自动转入。闲置区放满 5 颗就会失败。":"本关将恢复到初始布局。"}</p>
         {!game.result && <button onClick={()=>setPanel("")}>继续游戏</button>}
         {(game.result || panel==="restart") && <button onClick={()=>reset(game.result==="won")}>{game.result==="won"?"下一关":"重新挑战"}</button>}
       </section>
@@ -217,22 +217,27 @@ function Plate({plate:p, motion, index, children}) {
 
   const polygon = p.vertices && "polygon("+p.vertices.map(([x,y]) =>
     (50+x*100/p.w)+"% "+(50+y*100/p.h)+"%").join(",")+")";
+  const holes = p.bolts.map(b =>
+    `radial-gradient(circle at ${b.left}% ${b.top}%,transparent 2.45cqw, black 2.65cqw)`
+  ).join(",");
   return <div ref={element} className="bolt-plate" data-plate={index}
     style={{left:percent(p.x-p.w/2),top:percent(p.y-p.h/2),width:percent(p.w),height:percent(p.h),
       "--tint":p.tint}}>
-    <div className="bolt-material" style={{clipPath:polygon,borderRadius:polygon?0:p.radius/3.6+"cqw"}}>
+    <div className={p.reveal ? "bolt-face bolt-reveal" : "bolt-face"} style={{transform:`rotate(${p.angle}rad)`}}>
+    <div className="bolt-material" style={{maskImage:holes,clipPath:polygon,borderRadius:polygon?0:p.radius/3.6+"cqw"}}>
       {polygon && <svg viewBox="0 0 100 100" aria-hidden="true">
         <polygon points={p.vertices.map(([x,y])=>[50+x*100/p.w,50+y*100/p.h].join(",")).join(" ")}
           fill="none" stroke="#ffffffaa" strokeWidth="4"/>
       </svg>}
     </div>
     {children}
+    </div>
   </div>;
 }
 
 function Board({game,panel,remove}) {
   const board = useRef(null);
-  const {motion,removed,result,plates,paint,bolts} = game;
+  const {motion,removed,fallen,result,plates,paint,bolts} = game;
   useLayoutEffect(() => {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const targets = Array.from(board.current.querySelectorAll("[data-bolt]"), button => {
@@ -240,7 +245,7 @@ function Board({game,panel,remove}) {
       return {button,bolt,label:colors[paint[bolt.id]]+"色螺丝"};
     });
     let frame;
-    const state = {motion,removed,result,plates};
+    const state = {motion,removed,fallen,result,plates};
     function tick(now) {
       const poses = positions(state,reduced ? Infinity : now);
       for (const {button,bolt,label} of targets) {
@@ -254,19 +259,19 @@ function Board({game,panel,remove}) {
     }
     tick(document.timeline.currentTime ?? performance.now());
     return () => cancelAnimationFrame(frame);
-  },[motion,removed,result,plates,paint,bolts]);
+  },[motion,removed,fallen,result,plates,paint,bolts]);
 
   function tap(event,bolt) {
     if (panel) return;
     const now = matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? Infinity : document.timeline.currentTime ?? performance.now();
+      ? Infinity : document.timeline.currentTime ?? event.timeStamp;
     remove(event,bolt,positions(game,now));
   }
 
   return <div className="bolt-board" ref={board} inert={!!panel}>
-    {plates.map((p,i) => <Plate key={i} plate={p} motion={motion[i]} index={i}>
+    {plates.map((p,i) => p.reveal <= fallen.size && <Plate key={i} plate={p} motion={motion[i]} index={i}>
       {p.bolts.map(b => <div className="bolt-hole" key={b.id} style={{
-        left:50+(b.x-p.x)*100/p.w+"%",top:50+(b.y-p.y)*100/p.h+"%"}}>
+        left:b.left+"%",top:b.top+"%"}}>
         {!removed.has(b.id) && <button data-bolt={b.id} aria-label={colors[paint[b.id]]+"色螺丝"}
           onClick={e=>tap(e,b)}><Screw color={paint[b.id]} /></button>}
       </div>)}

@@ -47,7 +47,12 @@
 .bolt-plate {
   position:absolute;isolation:isolate;pointer-events:none;
 }
+.bolt-face {position:absolute;inset:0}
+.bolt-reveal {animation:bolt-reveal .36s ease-out}
+@keyframes bolt-reveal {from {opacity:0} to {opacity:1}}
 .bolt-material {
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
   position:absolute;inset:0;
   background:linear-gradient(140deg,#ffffff57,transparent 44%,#13285823),color-mix(in srgb,var(--tint) 82%,transparent);
   box-shadow:inset 0 0 0 2px #fff9,inset 0 -5px 7px #172a4936,inset 0 4px 6px #ffffff70,0 4px color-mix(in srgb,var(--tint),black 42%),0 8px 10px #08112073;
@@ -56,12 +61,12 @@
 .bolt-material:not(:has(svg)):before {content:"";position:absolute;inset:6px;border:1px solid #ffffff45;border-radius:inherit}
 .bolt-hole button:enabled {pointer-events:auto}
 .bolt-hole {
-  position:absolute;transform:translate(-50%,-50%);width:6cqw;aspect-ratio:1;
-  border-radius:50%;background:#142239ab;box-shadow:inset 0 3px 4px #0008,0 0 0 2px #fff9;
+  position:absolute;transform:translate(-50%,-50%);width:5.2cqw;aspect-ratio:1;
+  border-radius:50%;background:transparent;box-shadow:0 0 0 1.5px #fffd;
 }
 .bolt-hole button {
   position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
-  width:15cqw;height:15cqw;background:transparent;border:none;border-radius:50%;
+  width:11.8cqw;height:11.8cqw;background:transparent;border:none;border-radius:50%;
 }
 .bolt-hole button:disabled {cursor:default;opacity:.55;pointer-events:none}
 .bolt-head:not([hidden]) {
@@ -70,7 +75,7 @@
   border-radius:50%;box-shadow:inset 0 2px 2px #fffc,inset 0 -3px 3px #0003,0 2px 0 color-mix(in srgb,var(--tone),black 50%),0 3px 5px #0008;
   pointer-events:none;
 }
-.bolt-hole .bolt-head:not([hidden]) {width:11.6cqw;height:11.6cqw;margin:auto}
+.bolt-hole .bolt-head:not([hidden]) {width:9.4cqw;height:9.4cqw;margin:auto}
 .bolt-head:before,.bolt-head:after {content:"";grid-area:1/1;background:color-mix(in srgb,var(--tone) 32%,#081328);border-radius:2px;width:55%;height:15%}
 .bolt-head:after {transform:rotate(90deg)}
 .bolt-slot .bolt-head {animation:box-pop .22s ease-out}

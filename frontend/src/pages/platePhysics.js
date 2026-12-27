@@ -18,9 +18,10 @@ export function shape(plate) {
 export function covers(p, pose, bolt) {
   if (pose.gone) return false;
   const dx=bolt.x-pose.x, dy=bolt.y-pose.y;
-  const c=Math.cos(pose.angle), s=Math.sin(pose.angle);
+  const angle=pose.angle+(p.angle || 0);
+  const c=Math.cos(angle), s=Math.sin(angle);
   const x=dx*c+dy*s, y=dy*c-dx*s;
-  const r=21;
+  const r=17;
   if (Math.abs(x)>p.w/2+r || Math.abs(y)>p.h/2+r) return false;
   if (!p.vertices) {
     return Math.hypot(Math.max(0,Math.abs(x)-p.w/2+p.radius),

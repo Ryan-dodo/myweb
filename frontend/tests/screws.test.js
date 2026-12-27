@@ -14,7 +14,7 @@ test("blocked screws, matching triples, and chained idle transfers", () => {
   for (const bolt of visible.slice(0,6)) state = take(state,bolt);
   assert.deepEqual(state.idle,[]);
   assert.deepEqual(state.boxes[0],{color:3,count:0});
-  assert(state.fallen.has(10));
+  assert(state.fallen.has(visible[0].plate));
 });
 
 test("a full idle row ends play", () => {
@@ -62,4 +62,22 @@ test("pin stays fixed, occlusion follows the swing and release keeps momentum", 
   assert.notEqual(free.vx,0);
   assert(poseAt(p,free,1100).y>360);
   assert(poseAt(p,free,1800).gone);
+});
+
+test("deep layers stay unavailable until four and nine plates fall", () => {
+  let game = newGame();
+  assert.equal(game.bolts.length,66);
+  for (let n=0;n<=9;n++) {
+    const visible = game.plates.filter(p=>p.reveal<=game.fallen.size);
+    assert.equal(visible.length, n<4 ? 14 : n<9 ? 18 : 22);
+    for (const b of game.bolts) {
+      if (game.plates[b.plate].reveal>n) assert.equal(available(game,b),false);
+    }
+    if (n===9) break;
+    // Clear the topmost plate, matching each triple to isolate the reveal rule.
+    const plate = game.plates[21-n];
+    game = {...game,paint:game.paint.map(()=>game.boxes[0].color)};
+    for (const bolt of plate.bolts) game = take(game,bolt);
+    assert.equal(game.fallen.size,n+1);
+  }
 });
