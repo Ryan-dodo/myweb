@@ -1,4 +1,4 @@
-import { covers, pendulum, poseAt, release, shape } from "./platePhysics.js";
+import { covers, planLayer, pendulum, poseAt, release, shape } from "./platePhysics.js";
 export const capacity = 5;
 export const colors = ["红", "蓝", "黄", "绿", "紫", "橙"];
 
@@ -34,6 +34,8 @@ function layout(level) {
     rail(190,277,172,18+twist,gold),rail(83,189,168,108+twist,rose),
     hub(180,179,128,-14+twist,[0,8,6][(level-1)%3],mint),
   ];
+  // Intersecting braces belong to separate physical planes.
+  const layers=[0,0,1,2,3,3,4,5,6,6,7,7,8,9,9,9,9,10,10,10,10,10];
   return plates.map((p,i)=>{
     const turn=(level-1)%4;
     for(let n=0;n<turn;n++) [p.x,p.y]=[360-p.y,p.x];
@@ -43,7 +45,7 @@ function layout(level) {
       id:i*3+j,plate:i,x:p.x+c*u-s*v,y:p.y+s*u+c*v,
       left:50+100*u/p.w,top:50+100*v/p.h,
     }));
-    return shape({...p,angle,bolts,reveal:i<4?9:i<8?4:0});
+    return shape({...p,layer:layers[i],angle,bolts,reveal:i<4?9:i<8?4:0});
   });
 }
 function shuffle(list) {
@@ -67,7 +69,7 @@ export function available(game, bolt, poses=game.rest) {
   return true;
 }
 
-export function take(game, bolt, frames, now=0, poses=game.rest) {
+export function take(game, bolt, frames, now=0, poses=game.rest, animate=false) {
   if (!available(game,bolt,poses)) return game;
   const removed = new Set(game.removed).add(bolt.id);
   const fallen = new Set(game.fallen);
@@ -80,7 +82,12 @@ export function take(game, bolt, frames, now=0, poses=game.rest) {
     fallen.add(i);
     motion[i]=release(p,motion[i],now);
   }
-  rest[i]=poseAt(p,motion[i]);
+  if (animate && remaining.length<=1) {
+    planLayer(game.plates,motion,p.layer,now);
+    game.plates.forEach((plate,j)=>{
+      if (plate.layer===p.layer) rest[j]=poseAt(plate,motion[j]);
+    });
+  } else rest[i]=poseAt(p,motion[i]);
   const idle = [...game.idle, game.paint[bolt.id]];
   const boxes = game.boxes.map(box => box && {...box});
   const deck = [...game.deck];

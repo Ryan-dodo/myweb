@@ -80,3 +80,18 @@
 .bolt-overlay button:last-child {background:#68edd3;color:#0b2833;font-weight:bold}
 @keyframes box-pop {from {transform:scale(.75)} 75% {transform:scale(1.05)}}
 @media(prefers-reduced-motion:reduce){.bolt-page * {animation-duration:.01s!important}}
+.bolt-overlay .bolt-lost {
+  background:radial-gradient(ellipse at 50% 0%,#394567,transparent 68%),#17263c;
+  border-color:#859fc64d;box-shadow:0 20px 60px #02091980;
+}
+.bolt-dizzy {width:138px;display:block;margin:-7px auto 10px;animation:bolt-wobble .6s ease-out}
+@keyframes bolt-wobble {
+  from {transform:translateY(-14px) rotate(-25deg) scale(.7)}
+  40% {transform:rotate(15deg) scale(1.1)}
+  70% {transform:rotate(-9deg)}
+  to {transform:rotate(0)}
+}
+.bolt-score {color:#ffdc89;font-size:13px;font-weight:600;margin-bottom:8px}
+.bolt-lost h2 {font-size:26px}
+.bolt-lost p {margin:5px 0 21px;font-size:15px}
+.bolt-lost button:last-child {width:100%;height:46px;border-radius:15px;font-size:16px;font-weight:700}

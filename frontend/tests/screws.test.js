@@ -43,7 +43,7 @@ test("generated games have a playable route, including the final box", () => {
   }
 });
 
-import { covers, pendulum, poseAt, release, shape } from "../src/pages/platePhysics.js";
+import { covers, pendulum, planLayer, poseAt, release, shape } from "../src/pages/platePhysics.js";
 
 test("pin stays fixed, occlusion follows the swing and release keeps momentum", () => {
   const p=shape({x:180,y:180,w:328,h:60,radius:30});
@@ -79,5 +79,38 @@ test("deep layers stay unavailable until four and nine plates fall", () => {
     game = {...game,paint:game.paint.map(()=>game.boxes[0].color)};
     for (const bolt of plate.bolts) game = take(game,bolt);
     assert.equal(game.fallen.size,n+1);
+  }
+});
+
+test("a falling hub rebounds only against its own layer and clears the board",()=>{
+  const hub=shape({x:100,y:40,w:60,h:60,radius:30,angle:0,layer:1});
+  const rail=shape({x:100,y:140,w:170,h:40,radius:20,angle:0,layer:1});
+  for (const layer of [1,2]) {
+    const motions=[{free:true,x:100,y:40,angle:0,vx:0,vy:0,omega:0,start:0}];
+    planLayer([hub,{...rail,layer}],motions,1,0);
+    const track=motions[0].track;
+    assert.equal(track.some(f=>f.vy<0),layer===1);
+    assert(track.every(f=>Number.isFinite(f.angle)));
+    assert(poseAt(hub,motions[0],1100).y>360);
+    assert(poseAt(hub,motions[0],1200).gone);
+  }
+});
+
+test("two hinged pieces exchange motion without displacing either pin",()=>{
+  const {plates}=newGame();
+  const hub=plates[21], rail=plates[19];
+  const motions=[];
+  motions[21]=pendulum(hub,hub.bolts[2],0);
+  planLayer(plates,motions,hub.layer,0);
+  const blocked=poseAt(hub,motions[21],250);
+  motions[19]=pendulum(rail,rail.bolts[0],0);
+  planLayer(plates,motions,hub.layer,0);
+  assert(Math.abs(poseAt(hub,motions[21],250).angle-blocked.angle)>.05);
+  for (const i of [19,21]) {
+    const {track,pivot,dx,dy}=motions[i];
+    for(const {x,y,angle} of track) {
+      assert(Math.abs(x-dx*Math.cos(angle)+dy*Math.sin(angle)-pivot.x)<1e-6);
+      assert(Math.abs(y-dx*Math.sin(angle)-dy*Math.cos(angle)-pivot.y)<1e-6);
+    }
   }
 });

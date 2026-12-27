@@ -44,6 +44,28 @@ function flyTo(root,head,target) {
   return animation.finished.catch(()=>{}).then(()=>fly.remove());
 }
 
+function DizzyBolt() {
+  return <svg className="bolt-dizzy" viewBox="0 0 148 116" aria-hidden="true">
+    <g fill="#ffcd55">
+      <path d="M16 18l3 9 9 3-9 3-3 9-3-9-9-3 9-3zM126 5l3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/>
+      <path d="M134 66l2 6 7 2-7 2-2 7-2-7-6-2 6-2z"/>
+    </g>
+    <g transform="rotate(-10 74 60)">
+      <path fill="#de773d" d="M49 15h50l24 46-24 46H49L25 61z"/>
+      <path fill="#ffbd40" stroke="#ffe78a" strokeWidth="3" d="M49 10h50l24 43-24 43H49L25 53z"/>
+      <circle cx="55" cy="45" r="14" fill="white"/>
+      <circle cx="90" cy="43" r="17" fill="white"/>
+      <g stroke="#332544" strokeWidth="5" strokeLinecap="round" fill="none">
+        <path d="M49 39l12 12m0-12L49 51"/>
+        <path d="M90 43c-5 4-7-6 1-6 10 0 9 15-2 15-14 0-14-21 2-21" strokeWidth="3.5"/>
+        <path d="M55 68q22 7 37-5"/>
+      </g>
+      <path d="M71 72l4 10c5 13 23 4 17-8l-4-8z" fill="#ff6082" stroke="#332544" strokeWidth="3"/>
+      <path d="M80 70l3 7" stroke="#b43860" strokeWidth="2"/>
+    </g>
+  </svg>;
+}
+
 export default function Screws() {
   const [start,setStart] = useState(() => newGame());
   const [game,setGame] = useState(start);
@@ -71,10 +93,10 @@ export default function Screws() {
     const board = current.current;
     const frames = [];
     const now = document.timeline.currentTime ?? event.timeStamp;
-    const next = take(board,bolt,frames,now,poses);
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const next = take(board,bolt,frames,now,poses,!reduced);
     if (next === board) return;
     current.current = next;
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced && !pending.current) {
       setGame(next);
       setTray(next);
@@ -147,10 +169,14 @@ export default function Screws() {
       <p role="status">{danger ? "只剩 1 个空位，优先拆盒子对应的颜色" : "点击露出的螺丝 · 同色装满 3 颗自动换盒"}</p>
     </section>
     {panel && <div className="bolt-overlay">
-      <section role="dialog" aria-modal="true" aria-labelledby="bolt-title">
+      <section className={game.result==="lost"?"bolt-lost":undefined} role="dialog" aria-modal="true" aria-labelledby="bolt-title">
+        {game.result==="lost" && <>
+          <DizzyBolt />
+          <div className="bolt-score">第 {game.level} 关 · 已拆 {game.removed.size} / {game.paint.length} 颗</div>
+        </>}
         <h2 id="bolt-title">{game.result==="won"?"全部拆完！":game.result?"闲置区已满":panel==="help"?"玩法说明":"重新开始？"}</h2>
-        <p>{game.result==="won"?"所有螺丝都已收好，挑战下一关吧。":game.result?"本局结束。再试一次，先收集盒子对应的颜色。":
-          panel==="help"?"点击没有被遮挡的螺丝，拆掉 4 块和 9 块时会出现新零件。只剩一颗时部件会绕它摆动，拆空后会掉落。同色螺丝装满 3 颗后换盒。没有对应盒子的螺丝会暂存，匹配新盒时自动转入。闲置区放满 5 颗就会失败。":"本关将恢复到初始布局。"}</p>
+        <p>{game.result==="won"?"所有螺丝都已收好，挑战下一关吧。":game.result?"挤不下啦，我的螺丝都晕了！":
+          panel==="help"?"点击没有被遮挡的螺丝，拆掉 4 块和 9 块时会出现新零件。只剩一颗时部件会绕它摆动，撞到同层零件会弹开，拆空后会掉落。同色螺丝装满 3 颗后换盒。没有对应盒子的螺丝会暂存，匹配新盒时自动转入。闲置区放满 5 颗就会失败。":"本关将恢复到初始布局。"}</p>
         {!game.result && <button onClick={()=>setPanel("")}>继续游戏</button>}
         {(game.result || panel==="restart") && <button onClick={()=>reset(game.result==="won")}>{game.result==="won"?"下一关":"重新挑战"}</button>}
       </section>
@@ -166,8 +192,8 @@ function Plate({plate:p, motion, index, children}) {
     if (!motion) return;
     const node = element.current;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const duration = motion.free ? 1200 : 5000;
-    const frames = motion.free ? 48 : 180;
+    const duration = motion.end ? motion.end-motion.start : motion.free ? 1200 : 5000;
+    const frames = Math.ceil(duration*.06);
     const transform = pose => motion.free
       ? `translate(${(pose.x-p.x)*100/p.w}%,${(pose.y-p.y)*100/p.h}%) rotate(${pose.angle}rad)`
       : `rotate(${pose.angle}rad)`;
