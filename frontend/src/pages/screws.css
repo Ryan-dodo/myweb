@@ -24,7 +24,7 @@
   --tone:#8196ab; position:relative;width:44%;border-radius:15px;
   background:linear-gradient(#ffffff42,transparent 42%),var(--tone);
   box-shadow:0 5px color-mix(in srgb,var(--tone),black 48%),0 9px 12px #0005,inset 0 2px #ffffff94;
-  padding:4px 6px 7px;color:#0b1931;font-size:14px;animation:box-pop .24s ease-out;
+  padding:4px 6px 7px;color:#0b1931;font-size:14px;animation:bolt-reveal .18s ease-out;
 }
 .bolt-case:before {
   content:"";position:absolute;bottom:100%;left:30%;width:40%;height:8px;
@@ -50,19 +50,11 @@
 .bolt-face {position:absolute;inset:0}
 .bolt-reveal {animation:bolt-reveal .36s ease-out}
 @keyframes bolt-reveal {from {opacity:0} to {opacity:1}}
-.bolt-material {
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
-  position:absolute;inset:0;
-  background:linear-gradient(140deg,#ffffff57,transparent 44%,#13285823),color-mix(in srgb,var(--tint) 82%,transparent);
-  box-shadow:inset 0 0 0 2px #fff9,inset 0 -5px 7px #172a4936,inset 0 4px 6px #ffffff70,0 4px color-mix(in srgb,var(--tint),black 42%),0 8px 10px #08112073;
-}
-.bolt-material svg {width:100%;height:100%}
-.bolt-material:not(:has(svg)):before {content:"";position:absolute;inset:6px;border:1px solid #ffffff45;border-radius:inherit}
+.bolt-material {position:absolute;inset:0;width:100%;height:100%}
 .bolt-hole button:enabled {pointer-events:auto}
 .bolt-hole {
   position:absolute;transform:translate(-50%,-50%);width:5.2cqw;aspect-ratio:1;
-  border-radius:50%;background:transparent;box-shadow:0 0 0 1.5px #fffd;
+  border-radius:50%;
 }
 .bolt-hole button {
   position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
@@ -72,7 +64,7 @@
 .bolt-head:not([hidden]) {
   display:grid;place-items:center;position:absolute;width:100%;height:100%;inset:0;
   background:linear-gradient(145deg,#fff9,transparent 46%,#0002),var(--tone);
-  border-radius:50%;box-shadow:inset 0 2px 2px #fffc,inset 0 -3px 3px #0003,0 2px 0 color-mix(in srgb,var(--tone),black 50%),0 3px 5px #0008;
+  border-radius:50%;box-shadow:0 2px 0 color-mix(in srgb,var(--tone),black 50%);
   pointer-events:none;
 }
 .bolt-hole .bolt-head:not([hidden]) {width:9.4cqw;height:9.4cqw;margin:auto}
@@ -88,7 +80,3 @@
 .bolt-overlay button:last-child {background:#68edd3;color:#0b2833;font-weight:bold}
 @keyframes box-pop {from {transform:scale(.75)} 75% {transform:scale(1.05)}}
 @media(prefers-reduced-motion:reduce){.bolt-page * {animation-duration:.01s!important}}
-.bolt-hole button[data-queued] .bolt-head {
-  outline: 2px solid white;
-  transform: scale(.88) rotate(-30deg);
-}
