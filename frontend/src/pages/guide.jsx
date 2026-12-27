@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import "./guide.css";
 
 const menuItems = [
-  { title: "拆螺丝", icon: "🔩", desc: "拆下部件，集齐同色螺丝", path: "/screws", color: "#50dfcc" },
   {
     title: "个人中心",
     icon: "👤",
@@ -60,6 +59,7 @@ const menuItems = [
     path: "/dice",
     color: "#ecc689",
   },
+  { title: "拆螺丝", icon: "🔩", desc: "拆下部件，集齐同色螺丝", path: "/screws", color: "#50dfcc" },
 ];
 
 export default function Guide() {

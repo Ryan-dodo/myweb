@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { poseAt } from "./platePhysics";
 import { flushSync } from "react-dom";
 import { Link } from "react-router-dom";
 import { ArrowLeftOutlined, QuestionCircleOutlined, ReloadOutlined } from "@ant-design/icons";
@@ -27,6 +28,7 @@ export default function Screws() {
   const [start,setStart] = useState(() => newGame());
   const [game,setGame] = useState(start);
   const [panel,setPanel] = useState("");
+  const flight = useRef(null);
   const queue = useRef(new Map());
   const screen = useRef(null);
   const left = game.paint.length-game.removed.size;
@@ -47,6 +49,7 @@ export default function Screws() {
     // Validate against the geometry at tap time, even if the animation queue is busy.
     pending.set(bolt.id, {bolt, button, poses});
     if (pending.size > 1) {
+      flight.current?.updatePlaybackRate(2);
       button.dataset.queued = "true";
       return;
     }
@@ -76,7 +79,7 @@ export default function Screws() {
     const targetSlot = (index,count) => index < 0
       ? root.querySelectorAll(".bolt-idle .bolt-slot")[count]
       : root.querySelectorAll(".bolt-case")[index].querySelectorAll(".bolt-slot")[count];
-    const pause = ms => new Promise(resolve => setTimeout(resolve, fast ? 0 : ms));
+    const pause = ms => new Promise(resolve => setTimeout(resolve, fast ? 0 : queue.current.size > 1 ? ms * 0.45 : ms));
     async function transfer(head, target) {
       const from = head.getBoundingClientRect();
       const to = target.getBoundingClientRect();
@@ -87,18 +90,21 @@ export default function Screws() {
       head.hidden = true;
       const dx = to.left-from.left+(to.width-from.width)/2;
       const dy = to.top-from.top+(to.height-from.height)/2;
-      await fly.animate([
+      const animation = fly.animate([
         {transform:"rotate(0deg)"},
         {transform:"scale(1.16) rotate(-160deg)",offset:0.32},
         {transform:"translate("+dx+"px,"+dy+"px) scale("+to.width/from.width+") rotate(-400deg)"}
-      ],{duration:fast ? 1 : queue.current.size > 1 ? 150 : 300,easing:"ease-in"}).finished.catch(()=>{});
+      ],{duration:fast ? 1 : queue.current.size > 1 ? 105 : 245,easing:"ease-in"});
+      flight.current = animation;
+      await animation.finished.catch(()=>{});
+      flight.current = null;
       fly.remove();
     }
     await transfer(button.firstElementChild, index >= 0
       ? targetSlot(index,game.boxes[index].count)
       : targetSlot(-1,game.idle.length));
     if (!screen.current) return;
-    const next = take(game,bolt,frames,performance.now(),poses);
+    const next = take(game,bolt,frames,document.timeline.currentTime ?? performance.now(),poses);
     const first = frames.shift();
     if (!fast) {
       let current = first;
@@ -117,7 +123,7 @@ export default function Screws() {
       }
       if (next.result) {
         setGame({...next,result:null});
-        await pause(next.result === "won" ? 900 : 320);
+        await new Promise(resolve => setTimeout(resolve, next.result === "won" ? 900 : 320));
       }
     }
     // The next flight must target slots from the newly rendered boxes.
@@ -163,49 +169,107 @@ export default function Screws() {
   </main>;
 }
 
-function Board({game,panel,remove}) {
-  const [time,setTime] = useState(0);
-  const poses=positions(game,time);
+// The compositor runs each plate independently. Changing another plate or tray
+// never restarts an existing swing. Use the physics clock for both drawing and hits.
+function Plate({plate:p, motion, index, children}) {
+  const element = useRef(null);
   useLayoutEffect(() => {
-    let frame;
-    const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const end=game.motion.filter(Boolean).reduce((latest,m)=>Math.max(latest,m.start+(m.free?1200:5000)),0);
-    function tick(now) {
-      setTime(reduced ? Infinity : now);
-      if (!reduced && now<end) frame=requestAnimationFrame(tick);
+    if (!motion) return;
+    const node = element.current;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const duration = motion.free ? 1200 : 5000;
+    const frames = motion.free ? 48 : 180;
+    const transform = pose => motion.free
+      ? `translate(${(pose.x-p.x)*100/p.w}%,${(pose.y-p.y)*100/p.h}%) rotate(${pose.angle}rad)`
+      : `rotate(${pose.angle}rad)`;
+    const origin = motion.free ? "50% 50%" :
+      `${50-motion.dx*100/p.w}% ${50-motion.dy*100/p.h}%`;
+    node.style.transformOrigin = origin;
+    if (reduced) {
+      if (motion.free) node.hidden = true;
+      else node.style.transform = transform(poseAt(p,motion));
+    } else {
+      const keyframes = Array.from({length:frames+1},(_,i) => {
+        const time = motion.start + Math.min(duration-0.01,duration*i/frames);
+        return { transform:transform(poseAt(p,motion,time)) };
+      });
+      const animation = node.animate(keyframes,{duration,fill:"both"});
+      animation.startTime = motion.start;
+      animation.onfinish = () => {
+        if (motion.free) node.hidden = true;
+        else node.style.transform = transform(poseAt(p,motion));
+        animation.cancel();
+      };
+      return () => {
+        animation.onfinish = null;
+        animation.cancel();
+        node.hidden = false;
+        node.style.transform = "";
+        node.style.transformOrigin = "";
+      };
     }
-    frame=requestAnimationFrame(tick);
-    return ()=>cancelAnimationFrame(frame);
-  },[game.motion]);
-  return (
-      <div className="bolt-board" key={game.level}>
-        {game.plates.map((p,i)=>{
-          const pose = poses[i];
-          if (pose.gone) return null;
-          const polygon = p.vertices && "polygon("+p.vertices.map(([x,y]) =>
-            (50+x*100/p.w)+"% "+(50+y*100/p.h)+"%").join(",")+")";
-          return <div key={i} className="bolt-plate" data-plate={i}
-            style={{left:percent(p.x-p.w/2),top:percent(p.y-p.h/2),width:percent(p.w),height:percent(p.h),
-              transform:"translate("+((pose.x-p.x)*100/p.w)+"%,"+((pose.y-p.y)*100/p.h)+"%) rotate("+pose.angle+"rad)",
-              "--tint":p.tint}}>
-            <div className="bolt-material" style={{clipPath:polygon,borderRadius:polygon?0:p.radius/3.6+"cqw"}}>
-              {polygon && <svg viewBox="0 0 100 100" aria-hidden="true">
-                <polygon points={p.vertices.map(([x,y])=>[50+x*100/p.w,50+y*100/p.h].join(",")).join(" ")}
-                  fill="none" stroke="#ffffffaa" strokeWidth="4"/>
-              </svg>}
-            </div>
-          {p.bolts.map(b=>{
-            const color=game.paint[b.id];
-            const empty=game.removed.has(b.id);
-            const blocked=!available(game,b,poses);
-            return <div className="bolt-hole" key={b.id} style={{
-              left:50+(b.x-p.x)*100/p.w+"%",top:50+(b.y-p.y)*100/p.h+"%"}}>
-              {!empty && <button disabled={blocked || !!panel} data-bolt={b.id}
-                aria-label={colors[color]+"色螺丝"+(blocked?"，已遮挡":"")}
-                onClick={e=>remove(e,b,poses)}><Screw color={color} /></button>}
-            </div>;
-          })}
-        </div>;})}
-      </div>
-  );
+    return () => {
+      node.hidden = false;
+      node.style.transform = "";
+      node.style.transformOrigin = "";
+    };
+  },[motion,p]);
+
+  const polygon = p.vertices && "polygon("+p.vertices.map(([x,y]) =>
+    (50+x*100/p.w)+"% "+(50+y*100/p.h)+"%").join(",")+")";
+  return <div ref={element} className="bolt-plate" data-plate={index}
+    style={{left:percent(p.x-p.w/2),top:percent(p.y-p.h/2),width:percent(p.w),height:percent(p.h),
+      "--tint":p.tint}}>
+    <div className="bolt-material" style={{clipPath:polygon,borderRadius:polygon?0:p.radius/3.6+"cqw"}}>
+      {polygon && <svg viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points={p.vertices.map(([x,y])=>[50+x*100/p.w,50+y*100/p.h].join(",")).join(" ")}
+          fill="none" stroke="#ffffffaa" strokeWidth="4"/>
+      </svg>}
+    </div>
+    {children}
+  </div>;
+}
+
+function Board({game,panel,remove}) {
+  const board = useRef(null);
+  const {motion,removed,result,plates,paint,bolts} = game;
+  useLayoutEffect(() => {
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const targets = Array.from(board.current.querySelectorAll("[data-bolt]"), button => {
+      const bolt = bolts.find(b => b.id === Number(button.dataset.bolt));
+      return {button,bolt,label:colors[paint[bolt.id]]+"色螺丝"};
+    });
+    let frame;
+    const state = {motion,removed,result,plates};
+    function tick(now) {
+      const poses = positions(state,reduced ? Infinity : now);
+      for (const {button,bolt,label} of targets) {
+        const blocked = !available(state,bolt,poses);
+        if (button.disabled !== blocked) {
+          button.disabled = blocked;
+          button.setAttribute("aria-label",label+(blocked?"，已遮挡":""));
+        }
+      }
+      if (poses.some(p=>p.moving)) frame=requestAnimationFrame(tick);
+    }
+    tick(document.timeline.currentTime ?? performance.now());
+    return () => cancelAnimationFrame(frame);
+  },[motion,removed,result,plates,paint,bolts]);
+
+  function tap(event,bolt) {
+    if (panel) return;
+    const now = matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? Infinity : document.timeline.currentTime ?? performance.now();
+    remove(event,bolt,positions(game,now));
+  }
+
+  return <div className="bolt-board" ref={board} inert={!!panel}>
+    {plates.map((p,i) => <Plate key={i} plate={p} motion={motion[i]} index={i}>
+      {p.bolts.map(b => <div className="bolt-hole" key={b.id} style={{
+        left:50+(b.x-p.x)*100/p.w+"%",top:50+(b.y-p.y)*100/p.h+"%"}}>
+        {!removed.has(b.id) && <button data-bolt={b.id} aria-label={colors[paint[b.id]]+"色螺丝"}
+          onClick={e=>tap(e,b)}><Screw color={paint[b.id]} /></button>}
+      </div>)}
+    </Plate>)}
+  </div>;
 }
