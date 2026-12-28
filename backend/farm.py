@@ -25,7 +25,7 @@ CROPS = {
 }
 
 
-SEASON = "opening-1"
+SEASON = "opening-2"
 
 
 def open_season(db):
