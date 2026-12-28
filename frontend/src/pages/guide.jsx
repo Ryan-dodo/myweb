@@ -112,6 +112,7 @@ export default function Guide() {
   visibleMenuItems.splice(1,0,{title:"更新日志",icon:"📜",desc:"看看网站最近有哪些变化",path:"/updates",color:"#ffbe76"});
   visibleMenuItems.splice(2,0,{title:"网站动态",icon:"📡",desc:"公开展示近 7 天的账号访问记录",path:"/activity",color:"#64dfc4"});
   visibleMenuItems.push({title:"自由画板",icon:"🎨",desc:"和大家画在同一张画布上",path:"/board",color:"#fe98ae"});
+  visibleMenuItems.push({title:"肉鸽尖塔",icon:"🏯",desc:"自动交锋，集法宝闯二十层",path:"/tower",color:"#ffce85"});
   return (
     <div className="guide-page">
       <div className="glow glow-1" />

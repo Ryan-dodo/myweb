@@ -1,3 +1,4 @@
+import {lazy,Suspense} from "react";
 import Board from "./pages/Board";
 import Settings from "./pages/Settings";
 import Activity, {VisitTracker} from "./pages/Activity";
@@ -18,7 +19,9 @@ import AI from "@/pages/ai.jsx";
 // ✅ 正确路径：App.jsx 在 src/ 下，components 也在 src/ 下
 
 
+const Tower=lazy(()=>import("./tower/Tower"));
 const titles = {
+  "/tower":"肉鸽尖塔",
   "/logined":"个人中心", "/ourpage":"聊天室", "/guide":"导航中心",
   "/updates":"更新日志", "/activity":"网站动态", "/todo":"任务管理",
   "/setting":"系统设置", "/page-b":"个人首页", "/page-c":"个人首页",
@@ -55,6 +58,7 @@ function App() {
         <Route path="/screws" element={<Screws />} />
         <Route path="/farm" element={<Farm />} />
         <Route path="/board" element={<Board />} />
+        <Route path="/tower" element={<Suspense fallback="正在登塔…"><Tower/></Suspense>} />
         <Route path="/files" element={<Files />} />
           <Route path="/ai" element={<AI />} />
           <Route path="/photography" element={<Photography />} />
