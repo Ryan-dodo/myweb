@@ -20,7 +20,7 @@ LAND = [10, 30, 80, 180, 400, 850, 1800, 3800, 8000]
 CST = timezone(timedelta(hours=8))
 # Seed price, sale value, grow time in seconds, artwork
 CROPS = {
-    "萝卜": [5, 15, 60, "🥕"],
+    "萝卜": [5, 10, 60, "🥕"],
     "番茄": [12, 38, 600, "🍅"],
     "玉米": [25, 85, 3600, "🌽"],
     "南瓜": [40, 160, 21600, "🎃"],

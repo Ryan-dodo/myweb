@@ -5,7 +5,7 @@
 .ff header{padding:4px 3px 16px;font-size:17px}
 .ff header b{color:#ffdf84}
 .ff a{color:inherit;text-decoration:none;font-weight:bold}
-.ff h2,.ff h3{margin:0;font-weight:800}
+.ff h2,.ff h3{color:inherit;margin:0;font-weight:800}
 .ff p{font-size:13px;margin:10px 0;color:#586854}
 .ff button,.ff-info a{display:inline-block;cursor:pointer;border:0;font:inherit;font-size:14px;font-weight:700;padding:9px 13px;background:#236744;border-radius:14px;color:white;touch-action:manipulation}
 .ff button:active{transform:translateY(2px)}
@@ -27,9 +27,9 @@
 .ff-grid button{padding:8px 0 10px;background:repeating-linear-gradient(170deg,#a3643d 0 10px,#975836 10px 16px);box-shadow:0 4px #704027;min-height:91px}
 .ff-grid .wild{background:#87ae50;box-shadow:0 4px #5c853b}
 .ff-grid span{display:block;font-size:32px;filter:drop-shadow(0 3px 1px #3c271a55)}
-.ff-grid b{display:inline-block;font-size:12px;color:#fffbe4;background:#38271688;border-radius:10px;padding:3px 6px}
+.ff-grid b{display:inline-block;font-size:12px;color:#fffbe4;background:#382716dd;border-radius:10px;padding:3px 6px}
 .ff-grid .ripe b{background:#ffe38d;color:#633e23}
-.ff-grid small{display:block}
+.ff-grid small{display:table;margin:2px auto;color:#fff7db;background:#452d19;padding:1px 5px;border-radius:8px}
 .ff .ff-neighbor{display:flex;width:100%;background:#e5efd4;color:#2e5834;margin-top:10px}
 .ff-neighbor span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ff-neighbor b{flex:none}
@@ -52,12 +52,11 @@
 .ff-grid .wild:nth-child(even){background-color:#80b946}
 .ff-grid .wild.next{background:#a7c94d;box-shadow:inset 0 0 0 3px #fff29b}
 .ff-grid .wild.next b{color:#513813;background:#ffe396}
-.ff-grid .wild:not(.next) b{background:none;color:#edf7cb}
+.ff-grid .wild:not(.next) b{background:#e2f3bd;color:#233e21}
 .ff-grid span{font-size:26px}
 .ff-shop{grid-template-columns:repeat(auto-fit,minmax(68px,1fr))}
 @media(max-width:420px){.ff-sky{min-height:281px}.ff-info{width:54%}.ff-sky .ff-dog{width:38%}}
 .ff-select{margin:0;border-radius:0;box-shadow:none;padding:10px}
-.ff-select button:disabled{opacity:.6}
 .ff-picks{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:8px}
 .ff-picks button{padding:5px 0;background:#eee6d2;color:#544332;border:2px solid transparent;font-size:11px}
 .ff-picks button[aria-pressed=true]{border-color:#377f56;background:#d3edb7}
@@ -65,10 +64,10 @@
 .ff-select p{margin:6px 0}
 .ff-duel{margin:0;border-radius:0}
 .ff-duel .ff-row button{background:#ac4826;color:white;padding:7px 16px}
-.ff-duel button:disabled{opacity:.5}
+.ff-duel button:disabled,.ff-select button:disabled{background:#e4ddc9;color:#55472e;opacity:1}
 .ff-events>div{max-height:50dvh;overflow:auto;text-align:left;margin:14px 0}
 .ff-events article{border-bottom:1px solid #dfd9c5;padding:10px 0;overflow-wrap:anywhere}
-.ff-events time{color:#68775b;font-size:12px}
+.ff-events time{color:#4c5e41;font-size:12px}
 .ff .ff-info h2 {color:#000}
 .ff-checkin {background:#fff1c7;color:#604320;padding:8px 14px}
 .ff-checkin button {padding:6px 12px;background:#276845;color:white}
