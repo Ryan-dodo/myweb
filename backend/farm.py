@@ -214,6 +214,12 @@ def start_duel(db, uid, f, move, now):
     return "偷菜无金币奖惩，获胜后作物放入菜篮" if crop_id else "双方各暂扣 5 金币，胜者拿走 10 金币"
 
 
+def add_crop(f, crop, value):
+    item = f.setdefault("basket", {}).setdefault(crop, {"count": 0, "value": 0})
+    item["count"] += 1
+    item["value"] += value
+
+
 def settle(db, uid, f, now, cheers=0):
     b = f["battle"]
     other = load(db, b["target"])
@@ -237,9 +243,7 @@ def settle(db, uid, f, now, cheers=0):
             if p and p.get("id") == b["id"] and not p.get("taken"):
                 crop = p["crop"]
                 p["taken"] = CROPS[crop][1]//4
-                item = f.setdefault("basket", {}).setdefault(crop, {"count": 0, "value": 0})
-                item["count"] += 1
-                item["value"] += p["taken"]
+                add_crop(f, crop, p["taken"])
                 result += f"{crop}已放入菜篮，回自己农场可卖出。"
                 defense += f"，{crop}被偷走一份"
             else:
@@ -336,12 +340,12 @@ def play(db, uid, move, now):
     elif a == "water":
         require(p and "ready" not in p, "无需浇水")
         p["ready"] = now+CROPS[p["crop"]][2]
-    elif a == "sell":
+    elif a in ("sell", "harvest"):
         require(ripe(p, now), "还没成熟")
         value = CROPS[p["crop"]][1]-p.get("taken", 0)
-        f["coins"] += value
+        add_crop(f, p["crop"], value)
         f["plots"][move.plot] = {}
-        msg = f"收获成功 +{value} 金币"
+        msg = f'{p["crop"]}已收入菜篮，卖出后获得 {value} 金币'
     elif a == "feed":
         first = f.get("first_meal", False)
         require(first or now-f["fed"] >= 3600, "刚吃饱，稍后再喂")

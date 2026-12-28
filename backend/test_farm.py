@@ -66,7 +66,11 @@ class FarmTest(unittest.TestCase):
         self.assertEqual(self.act(1,"sell_basket")["me"]["coins"],103)
         with self.assertRaises(HTTPException):
             self.act(1,"sell_basket")
-        self.assertEqual(self.act(2,"sell",plot=1)["me"]["coins"],62)
+        owner = self.act(2,"harvest",plot=1)["me"]
+        self.assertEqual(owner["coins"],50)
+        self.assertEqual(owner["basket"]["萝卜"], {"count":1,"value":12})
+        self.assertEqual(self.act(2,"sell",plot=0)["me"]["coins"],50)
+        self.assertEqual(self.act(2,"sell_basket")["me"]["coins"],77)
 
     @patch("farm.secrets.randbelow", return_value=90)
     def test_limit(self, _):

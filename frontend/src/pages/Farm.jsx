@@ -185,8 +185,8 @@ export default function Farm(){
           const name=p?.crop, mature=p?.ready&&now>=p.ready;
           const sow=armed&&!visit;
           const cost=data.crops[seed][0];
-          const action=sow?(!p?"open_sow":name?"replace":"sow"):!p?"open":!name?"sow":!p.ready?"water":mature?"sell":null;
-          const text=sow&&(p||i===next)?(!p?"开垦并种 · "+((data.prices?.[opened]??10)+cost)+" 金":name?"换种"+seed:"种"+seed):!p?i===next?"开垦 · "+(data.prices?.[opened]??10)+" 金":"第 "+(i+1)+" 块":!name?"种"+seed:!p.ready?name+" · 浇水":mature?"卖出 +"+(data.crops[name][1]-(p.taken||0)):name+" "+duration(p.ready-now);
+          const action=sow?(!p?"open_sow":name?"replace":"sow"):!p?"open":!name?"sow":!p.ready?"water":mature?"harvest":null;
+          const text=sow&&(p||i===next)?(!p?"开垦并种 · "+((data.prices?.[opened]??10)+cost)+" 金":name?"换种"+seed:"种"+seed):!p?i===next?"开垦 · "+(data.prices?.[opened]??10)+" 金":"第 "+(i+1)+" 块":!name?"种"+seed:!p.ready?name+" · 浇水":mature?"收获"+name:name+" "+duration(p.ready-now);
           return <button key={i} className={(!p?i===next&&!visit?"wild next ":"wild ":"")+(mature?"ripe":"")} disabled={busy||(visit?!p?.can:!action||(!p&&i!==next))}
             onClick={()=>{
               if(visit)return run("steal",{plot:i,target:visit.id});
@@ -232,7 +232,7 @@ export default function Farm(){
     </div>}
     <details className="ff-card"><summary>农场手册</summary>
       <p>新领养的小狗需要手动喂食一次才开始成长。任何等级都可以更换灵宠，换犬扣 5 级，最低保留 1 级。最高 100 级，持续正常喂养最快在首次喂食十周年满级。前期升级快，等级越高用时越长。5 级进入青年，13 级成年。每次喂食后 24 小时正常成长，随后减至 30%，满三天停止。离线也会成长。</p>
-      <p>拜访不触发对决。签到每天领 20 金币。偷菜不限总次数，每座农场的每块地每天只可尝试一次，输赢均计入，换种不重置。签到、偷菜和主动对决均在北京时间零点刷新。只有主动对决每天限 3 次，防守不占次数。主动对决双方各需至少 20 金币，各暂扣 5 金币，胜者获得 10 金币。对决时有 6 秒加油，每点一次胜率增加 1 个百分点，最多加 15。等级越高越占优势，失败当天不能再偷该地。每茬最多被偷成功一次。偷菜输赢都不转移金币，偷到的作物放入菜篮，回自己农场卖出才会获得金币。</p>
+      <p>成熟后点击地块收获，收成和偷到的菜都放入菜篮，手动卖出才获得金币。拜访不触发对决。签到每天领 20 金币。偷菜不限总次数，每座农场的每块地每天只可尝试一次，输赢均计入，换种不重置。签到、偷菜和主动对决均在北京时间零点刷新。只有主动对决每天限 3 次，防守不占次数。主动对决双方各需至少 20 金币，各暂扣 5 金币，胜者获得 10 金币。对决时有 6 秒加油，每点一次胜率增加 1 个百分点，最多加 15。等级越高越占优势，失败当天不能再偷该地。每茬最多被偷成功一次。偷菜输赢都不转移金币。</p>
       {data?.crops&&Object.entries(data.crops).map(([name,[cost,value]])=><p key={name}>{icon(name)} {name} 种子 {cost} 金 · 售价 {value} 金</p>)}
     </details>
     {!fight&&me?.outcome&&<div className="ff-shade"><section role="dialog" aria-modal="true" aria-label="对决结果" className="ff-card">
