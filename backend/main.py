@@ -1,5 +1,6 @@
 import ai_quota
 import json
+from farm import router as farm_router
 from gallery import router, start_session, identity, lock
 from photo_storage import ORIGINALS, PREVIEWS, META, migrate
 from contextlib import asynccontextmanager
@@ -39,6 +40,7 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(router)
+app.include_router(farm_router)
 
 
 # 初始化数据库

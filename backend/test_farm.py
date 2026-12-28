@@ -1,0 +1,57 @@
+import sqlite3
+import unittest
+from unittest.mock import patch
+
+from farm import DAY, HTTPException, Move, growth, play
+
+
+class FarmTest(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.db.executescript("CREATE TABLE users(id,username); INSERT INTO users VALUES(1,'A'),(2,'B');")
+        self.now = 1000
+        for uid in (1, 2):
+            self.act(uid, "adopt")
+
+    def act(self, uid, action, **args):
+        with self.db:
+            return play(self.db, uid, Move(action=action, **args), self.now)
+
+    def plant(self, i):
+        self.act(2, "open", plot=i)
+        self.act(2, "plant", plot=i, crop="萝卜")
+        self.act(2, "water", plot=i)
+
+    def test_growth(self):
+        self.assertAlmostEqual(growth(2*DAY), DAY*1.3)
+        self.assertEqual(growth(3*DAY), growth(5*DAY))
+        self.now += 4*DAY
+        self.assertEqual(self.act(1,"view")["me"]["pet"]["speed"], 0)
+        self.assertEqual(self.act(1,"feed")["me"]["pet"]["speed"], 100)
+
+    @patch("farm.secrets.randbelow", side_effect=[0, 99, 0, 55])
+    def test_fights(self, _):
+        for i in range(2):
+            self.plant(i)
+        self.now += 61
+        for i in range(2):
+            battle = self.act(1,"steal",target=2,plot=i)["me"]["battle"]
+            self.now += 7
+            result = self.act(1,"finish", token=battle["token"], cheers=10)
+            self.assertEqual(result["me"]["coins"],100+i*3)
+            with self.assertRaises(HTTPException):
+                self.act(1,"steal",target=2,plot=i)
+        self.assertEqual(self.act(2,"sell",plot=1)["me"]["coins"],82)
+
+    @patch("farm.secrets.randbelow", return_value=90)
+    def test_limit(self, _):
+        for i in range(6):
+            self.plant(i)
+        self.now += 60
+        for i in range(5):
+            self.act(1,"steal",target=2,plot=i)
+        with self.assertRaises(HTTPException):
+            self.act(1,"steal",target=2,plot=5)
+        self.now = DAY-28800
+        self.assertEqual(self.act(1,"steal",target=2,plot=5)["me"]["used"],1)

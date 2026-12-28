@@ -1,0 +1,179 @@
+"""One transaction per farm action, including both sides of a raid."""
+import json
+import secrets
+import sqlite3
+import time
+from contextlib import closing
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
+from gallery import identity
+
+router = APIRouter()
+DAY = 86400
+LIMIT = 5
+CROPS = {
+    "萝卜": [5, 15, 60],
+    "番茄": [12, 38, 600],
+    "玉米": [25, 85, 3600],
+    "南瓜": [40, 160, 21600],
+}
+
+
+class Move(BaseModel):
+    action: str = "view"
+    target: int = Field(0, ge=0, le=2**53)
+    plot: int = Field(0, ge=0, le=5)
+    crop: str = ""
+    token: str = ""
+    cheers: int = Field(0, ge=0, le=15)
+
+
+def require(ok, message):
+    if not ok:
+        raise HTTPException(409, message)
+
+
+def growth(age):
+    return min(age, DAY) + .3 * min(max(age-DAY, 0), 2*DAY)
+
+
+def pet(f, now):
+    age = max(0, now-f["fed"])
+    xp = (f["xp"] + growth(age))/21600
+    level = 1 + int(xp)
+    return dict(level=level, progress=int(xp % 1 * 100),
+                stage="幼年" if level < 5 else "青年" if level < 13 else "成年",
+                speed=100 if age < DAY else 30 if age < 3*DAY else 0)
+
+
+def save(db, uid, f):
+    db.execute("INSERT OR REPLACE INTO farms VALUES (?,?)", (uid, json.dumps(f)))
+
+
+def load(db, uid):
+    row = db.execute("SELECT state FROM farms WHERE uid=?", (uid,)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def ripe(p, now):
+    return p and 0 < p.get("ready", 0) <= now
+
+
+def eligible(p, uid, now):
+    return bool(ripe(p, now) and not p.get("taken") and uid not in p["attempts"])
+
+
+def spend(f, price):
+    require(f["coins"] >= price, "金币不足，先卖些菜吧")
+    f["coins"] -= price
+
+
+def raid(db, uid, f, move, now):
+    battle = f.get("battle")
+    resolving = move.action == "finish"
+    if resolving:
+        require(battle and move.token == battle["token"], "对决已结束")
+        require(now >= battle["end"], "对决尚未结束")
+        target, index = battle["target"], battle["plot"]
+        f["battle"] = None
+    else:
+        require(f["used"] < LIMIT and move.target != uid, "今日次数已用完或目标无效")
+        target, index = move.target, move.plot
+    other = load(db, target)
+    require(other, "农场不存在")
+    p = other["plots"][index]
+    if resolving:
+        if not p or p.get("id") != battle["id"] or p.get("taken"):
+            return "这茬菜已经被收走了"
+        if now > battle["end"] + 20 or secrets.randbelow(100) >= battle["odds"] + move.cheers:
+            return "守卫成功拦住了你，这茬菜不能再偷啦"
+    else:
+        require(eligible(p, uid, now), "这块地暂时不能偷菜")
+        f["used"] += 1
+        p["attempts"].append(uid)
+        if secrets.randbelow(100) < 65:
+            rival = pet(other, now)
+            diff = pet(f, now)["level"] - rival["level"]
+            f["battle"] = dict(target=target, plot=index, id=p["id"], rival=rival,
+                               token=secrets.token_hex(12), end=now+6,
+                               odds=max(15, min(80, 50+diff*5)))
+            save(db, target, other)
+            return "被发现了！"
+    p["taken"] = CROPS[p["crop"]][1] // 4
+    f["coins"] += p["taken"]
+    save(db, target, other)
+    return ("对决获胜！" if resolving else "悄悄得手！") + f'卖出{p["crop"]} +{p["taken"]} 金币'
+
+
+def play(db, uid, move, now):
+    db.execute("BEGIN IMMEDIATE")
+    db.execute("CREATE TABLE IF NOT EXISTS farms(uid INTEGER PRIMARY KEY,state TEXT NOT NULL)")
+    require(db.execute("SELECT 1 FROM users WHERE id=?", (uid,)).fetchone(), "账号不存在")
+    f = load(db, uid)
+    a = move.action
+    day = int((now+28800)//DAY)
+    if not f:
+        if a == "view":
+            return {"me": None, "now": now}
+        require(a == "adopt", "请先领取灵宠")
+        f = dict(coins=100, fed=now, xp=0, plots=[None]*6, day=day, used=0, battle=None)
+    else:
+        require(a != "adopt", "已领取过灵宠")
+    if f["day"] != day:
+        f.update(day=day, used=0)
+    if f["battle"] and now > f["battle"]["end"]+20:
+        f["battle"] = None
+    require(not f["battle"] or a in ("view", "finish"), "请先完成对决")
+    p = f["plots"][move.plot]
+    msg = ""
+    if a == "open":
+        require(p is None, "已经开垦")
+        spend(f, 10)
+        f["plots"][move.plot] = {}
+    elif a == "plant":
+        require(p == {} and move.crop in CROPS, "请先开垦空地")
+        spend(f, CROPS[move.crop][0])
+        p.update(crop=move.crop, id=secrets.token_hex(8), attempts=[])
+    elif a == "water":
+        require(p and "ready" not in p, "无需浇水")
+        p["ready"] = now+CROPS[p["crop"]][2]
+    elif a == "sell":
+        require(ripe(p, now), "还没成熟")
+        value = CROPS[p["crop"]][1]-p.get("taken", 0)
+        f["coins"] += value
+        f["plots"][move.plot] = {}
+        msg = f"收获成功 +{value} 金币"
+    elif a == "feed":
+        require(now-f["fed"] >= 3600, "刚吃饱，稍后再喂")
+        require(f["coins"] >= 25 or any(f["plots"]), "请留足开垦和种菜的金币")
+        spend(f, 10)
+        f["xp"] += growth(now-f["fed"])
+        f["fed"] = now
+        msg = "汪！吃饱啦"
+    elif a in ("steal", "finish"):
+        msg = raid(db, uid, f, move, now)
+    else:
+        require(a in ("view", "adopt"), "未知操作")
+    save(db, uid, f)
+    neighbors = []
+    visit = None
+    for key, name, raw in db.execute("SELECT uid,username,state FROM farms JOIN users ON users.id=uid WHERE uid!=?", (uid,)):
+        other = json.loads(raw)
+        item = dict(id=key, name=name, pet=pet(other, now),
+                    available=any(eligible(q, uid, now) for q in other["plots"]))
+        neighbors.append(item)
+        if key == move.target:
+            visit = dict(**item, plots=[dict(crop=q["crop"], ready=q.get("ready"),
+                         can=eligible(q, uid, now)) if q else q for q in other["plots"]])
+    return dict(now=now, me=dict(**f, pet=pet(f, now)), neighbors=neighbors,
+                visit=visit, message=msg, crops=CROPS, limit=LIMIT)
+
+
+@router.post("/api/farm")
+def farm(request: Request, move: Move):
+    uid, _ = identity(request)
+    if not uid:
+        raise HTTPException(401, "请先登录")
+    with closing(sqlite3.connect("myweb.db")) as db, db:
+        return play(db, uid, move, time.time())

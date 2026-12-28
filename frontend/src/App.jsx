@@ -1,3 +1,4 @@
+import Farm from "./pages/Farm";
 import Screws from "./pages/Screws";
 import ComingSoon from "./pages/ComingSoon";
 import Dice from "./pages/Dice";
@@ -26,6 +27,7 @@ function App() {
         <Route path="/page-c" element={<ComingSoon name="个人首页" />} />
         <Route path="/dice" element={<Dice />} />
         <Route path="/screws" element={<Screws />} />
+        <Route path="/farm" element={<Farm />} />
         <Route path="/files" element={<Files />} />
           <Route path="/ai" element={<AI />} />
           <Route path="/photography" element={<Photography />} />
