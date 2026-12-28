@@ -189,19 +189,75 @@
 /* 手机 */
 
 @media (max-width: 768px) {
+  #root:has(> .guide-page) { border-inline: 0; }
   .guide-page {
-    padding: 24px;
+    width: 100%;
+    min-height: 100svh;
+    padding: max(32px, env(safe-area-inset-top)) clamp(12px, 4vw, 24px) max(28px, env(safe-area-inset-bottom));
+    background: radial-gradient(ellipse at top left, #193351, transparent 60%),
+                radial-gradient(ellipse at bottom right, #292242, transparent 55%), #0c1320;
   }
-
-  .guide-hero h1 {
-    font-size: 34px;
-  }
-
+  .guide-page .glow { display: none; }
+  .guide-hero { margin-bottom: 26px; }
+  .guide-hero h1 { font-size: 30px; line-height: 1.25; letter-spacing: -.6px; }
+  .guide-hero p { font-size: 12px; margin: 5px 0 0; color: #a4bad1; letter-spacing: .7px; }
   .guide-dashboard {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
   }
-
   .dashboard-tile {
-    height: 180px;
+    box-sizing: border-box;
+    height: auto;
+    min-height: 124px;
+    padding: 14px;
+    gap: 10px;
+    justify-content: flex-start;
+    text-align: left;
+    border-radius: 18px;
+    background: linear-gradient(135deg, #ffffff10, #ffffff06);
+    border-color: #ffffff19;
+    backdrop-filter: none;
+    transition: transform .14s;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
+  .dashboard-tile::before { opacity: .09; }
+  .dashboard-tile::after {
+    content: "";
+    position: absolute;
+    top: 19px;
+    right: 17px;
+    width: 7px;
+    height: 7px;
+    border-top: 1.5px solid #b3c4da;
+    border-right: 1.5px solid #b3c4da;
+    transform: rotate(45deg);
+  }
+  .dashboard-tile:hover { transform: none; box-shadow: none; border-color: #ffffff19; }
+  .dashboard-tile:active { transform: scale(.97); border-color: var(--tile-color); }
+  .tile-icon {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    font-size: 23px;
+    line-height: 1;
+    background: color-mix(in srgb, var(--tile-color) 15%, transparent);
+    border-radius: 12px;
+  }
+  .tile-info h3 { margin: 0 0 3px; font-size: 16px; line-height: 1.4; }
+  .tile-info p { color: #b6c5da; font-size: 12px; line-height: 1.45; }
+  .dashboard-tile:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    min-height: 78px;
+    gap: 14px;
+    padding-right: 36px;
+  }
+  .dashboard-tile:last-child:nth-child(odd)::after { top: calc(50% - 4px); }
+}
+@media (max-width: 359px) {
+  .guide-dashboard { gap: 9px; }
+  .dashboard-tile { padding: 11px; min-height: 114px; }
 }
