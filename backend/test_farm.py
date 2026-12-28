@@ -251,3 +251,9 @@ class FarmTest(unittest.TestCase):
         self.now += 70
         with self.assertRaises(HTTPException):
             self.act(1,"steal",target=2)
+
+    def test_update_receipt(self):
+        self.act(1,"read_updates",seen=10)
+        self.act(1,"read_updates",seen=9)
+        self.assertEqual(self.act(1,"view")["me"]["farm_seen"],10)
+        self.assertNotIn("farm_seen",self.act(2,"view")["me"])

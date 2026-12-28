@@ -347,6 +347,9 @@ def play(db, uid, move, now):
         if move.target != NPC:
             record(other, now, visitor(db, uid)+" 来访")
             save(db, move.target, other)
+    elif a == "read_updates":
+        require(0 < move.seen <= 10000000, "无效的更新编号")
+        f["farm_seen"] = max(f.get("farm_seen", 0), move.seen)
     elif a == "read":
         f["events"] = [e for e in f.get("events", []) if e["id"] > move.seen]
     else:

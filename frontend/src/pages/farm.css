@@ -74,3 +74,6 @@
 .ff-checkin button {padding:6px 12px;background:#276845;color:white}
 .ff-checkin button:disabled {background:#e8dbb8;color:#655636}
 .ff-shade [aria-label="对决结果"] button {margin-top:16px}
+.ff .ff-history {width:100%;margin-top:16px;background:#284f3b;color:#ffedb4;border:1px solid #ffffff26}
+.ff-news h2 {color:#245534}
+.ff-news article {line-height:1.7}

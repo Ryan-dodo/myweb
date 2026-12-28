@@ -47,6 +47,9 @@ export default function Farm(){
   const [pick,select]=useState(0),[changing,change]=useState(false);
   const [data,setData]=useState(null), [note,notify]=useState(""), [busy,setBusy]=useState(false);
   const [now,setNow]=useState(0),[seed,choose]=useState("萝卜"),[cheers,cheer]=useState(0);
+  const [news,setNews]=useState([]);
+  const [closed,setClosed]=useState(false);
+  const [showHistory,setHistory]=useState(false);
   const [armed,arm]=useState(false);
   const refreshRequest=useRef(null);
   const lock=useRef(false), offset=useRef(0);
@@ -71,6 +74,7 @@ export default function Farm(){
       offset.current=d.now-Date.now()/1000;
       setNow(d.now);setData(d);notify(d.me?.outcome?"":d.message||"");
       if(!background)arm(false);
+      if(action==="read_updates")setHistory(false);
       if(action==="switch")change(false);
       if(action==="steal"||action==="duel")cheer(0);
     }catch(e){if(!controller.signal.aborted)notify(e instanceof SyntaxError?"农场暂时不可用":e.message);}
@@ -97,7 +101,17 @@ export default function Farm(){
       document.removeEventListener("visibilitychange",refresh);
     };
   },[me,visit,fight,run]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    fetch("/updates.json",{cache:"no-store",signal:controller.signal})
+      .then(res=>res.json())
+      .then(items=>setNews(items.filter(item=>item.farm)))
+      .catch(()=>{}); // Keep the farm playable if the feed is unavailable.
+    return ()=>controller.abort();
+  },[]);
   const events=me?.events||[];
+  const unread=me ? Math.max(0,news.length-(me.farm_seen??news.length-1)) : 0;
+  const showNews=!closed&&me&&!visit&&!fight&&!me.outcome&&!events.length&&news.length>0&&(showHistory||unread>0);
   const pet=visit?.pet||me?.pet;
   const view=(target=0)=>run("view",{target});
   const plots=(visit||me)?.plots||[];
@@ -186,6 +200,19 @@ export default function Farm(){
           <span>{n.npc?"👴":"🐾"} {n.name} · Lv.{n.pet.level}</span><b>{n.available?"可以偷菜":"去看看"} ›</b></button>)}
       </section>
     </>}
+    {me&&!visit&&news.length>0&&<button className="ff-history" onClick={()=>{setClosed(false);setHistory(true);}}>📜 查看农场更新记录</button>}
+    {showNews&&<div className="ff-shade">
+      <section className="ff-card ff-events ff-news" role="dialog" aria-modal="true" aria-label="农场更新">
+        <h2>🌾 {showHistory?"农场更新记录":"农场有新变化"}</h2>
+        <div>{news.slice(0,showHistory?news.length:unread).map(item=><article key={item.id}>
+          <time>{new Date(item.time*1000).toLocaleDateString("zh-CN",{timeZone:"Asia/Shanghai"})} · #{item.id}</time>
+          <div>{item.text}</div>
+        </article>)}</div>
+        <button disabled={busy} onClick={()=>{setClosed(true);setHistory(false);if(unread)run("read_updates",{seen:news.length});}}>
+          {unread?"知道了，进入农场":"返回农场"}
+        </button>
+      </section>
+    </div>}
     <details className="ff-card"><summary>农场手册</summary>
       <p>新领养的小狗需要手动喂食一次才开始成长。任何等级都可以更换灵宠，换犬扣 5 级，最低保留 1 级。最高 100 级，持续正常喂养最快在首次喂食十周年满级。前期升级快，等级越高用时越长。5 级进入青年，13 级成年。每次喂食后 24 小时正常成长，随后减至 30%，满三天停止。离线也会成长。</p>
       <p>拜访不触发对决。签到每天领 20 金币。偷菜不限总次数，每座农场的每块地每天只可尝试一次，输赢均计入，换种不重置。签到、偷菜和主动对决均在北京时间零点刷新。只有主动对决每天限 3 次，防守不占次数。主动对决双方各需至少 20 金币，各暂扣 5 金币，胜者获得 10 金币。对决时有 6 秒加油，每点一次胜率增加 1 个百分点，最多加 15。等级越高越占优势，失败当天不能再偷该地。每茬最多被偷成功一次。</p>

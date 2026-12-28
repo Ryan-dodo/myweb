@@ -39,7 +39,9 @@ for entry in log.split("\x1e")[1:]:
     sha, ts, note, paths = entry.split("\0",3)
     sections = [label for key,label in areas.items() if key in paths.lower()]
     fallback = "、".join(sections[:2] or ["网站"]) + "已更新。"
-    items.append(dict(id=sha[:7], time=int(ts), text=note.strip() or history.get(sha[:7],fallback)))
+    farm = any(path.lower().startswith(("backend/farm", "frontend/src/pages/farm",
+               "frontend/src/pages/valley.svg", "frontend/public/farm")) for path in paths.splitlines())
+    items.append(dict(id=sha[:7], farm=farm, time=int(ts), text=note.strip() or history.get(sha[:7],fallback)))
     if sha.startswith("dd8df12"):
         break
 assert items
