@@ -13,3 +13,4 @@
 .activity a+button{float:right}
 .activity article{padding-bottom:16px}
 .activity h2 span,.activity [role=status]{color:#a6bbd1;font-size:14px}
+.activity bdi{overflow-wrap:anywhere}

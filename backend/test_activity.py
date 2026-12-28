@@ -14,6 +14,12 @@ class ActivityTests(unittest.TestCase):
         db = patch.object(a, "DB", tmp.name+"/activity.db")
         db.start()
         self.addCleanup(db.stop)
+        accounts = patch.object(a, "ACCOUNTS", tmp.name+"/accounts.db")
+        accounts.start()
+        self.addCleanup(accounts.stop)
+        with closing(sqlite3.connect(a.ACCOUNTS)) as db, db:
+            db.execute("CREATE TABLE users(id INTEGER PRIMARY KEY, username TEXT)")
+            db.execute("INSERT INTO users VALUES(1234,'Ryan')")
         a._limits.clear()
         a.cleanup()
         self.request = Request({"type":"http","headers":[]})
@@ -21,12 +27,12 @@ class ActivityTests(unittest.TestCase):
     def test_visits(self):
         with patch.object(a, "identity", return_value=(1234, False)):
             a.record(a.Visit(page="/farm"), self.request)
-        a.record(a.Visit(page="/guide"), self.request)
+        a.record(a.Visit(page="/guide", who="Ryan"), self.request)
         with self.assertRaises(HTTPException):
             a.record(a.Visit(page="/ai?private"), self.request)
         guest, user = a.feed(Response(), 999)["items"]
         self.assertEqual(guest["who"], "访客")
-        self.assertRegex(user["who"], "^用户 · [A-F0-9]{6}$")
+        self.assertEqual(user["who"], "Ryan")
         self.assertEqual(user["page"], "灵宠农场")
         self.assertEqual(set(user), {"who","page","id","ts"})
 

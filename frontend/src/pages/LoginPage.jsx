@@ -70,6 +70,7 @@ function LoginPage() {
           </>
         )}
 
+        <Text type="secondary">登录后，账号名和访问的模块将在网站动态中公开展示 7 天。</Text>
       </AuthCard>
 
     </div>

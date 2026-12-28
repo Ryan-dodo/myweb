@@ -1,8 +1,6 @@
-"""Public, pseudonymous page visits. Never store URLs, user IDs or IPs."""
+"""Public page visits with server-verified account names. Never store URLs, user IDs or IPs."""
 import asyncio
-import hmac
 import logging
-import secrets
 import sqlite3
 import time
 from contextlib import closing
@@ -20,7 +18,7 @@ PAGES = dict(zip(
     "登录页 个人中心 聊天室 导航页 更新日志 网站动态 任务管理 系统设置 个人首页 个人首页 摇骰子 拆螺丝 灵宠农场 文件中心 AI助手 照片墙".split(),
     strict=True,
 ))
-_key = secrets.token_bytes(32)
+ACCOUNTS = "myweb.db"
 _lock = Lock()
 _limits = {}
 
@@ -54,9 +52,6 @@ def record(visit: Visit, request: Request):
     uid, _ = identity(request)
     now = int(time.time())
     who = "访客"
-    if uid:
-        day = (now + 28800) // 86400
-        who = "用户 · " + hmac.digest(_key, f"{day}/{uid}".encode(), "sha256").hex()[:6].upper()
     # Only use the trusted ASGI client address in memory.
     source = uid or (request.client.host if request.client else "guest")
     with _lock:
@@ -68,6 +63,11 @@ def record(visit: Visit, request: Request):
         if counts.get(source, 0) >= 60:
             raise HTTPException(429, "访问过于频繁")
         counts[source] = counts.get(source, 0) + 1
+    if uid:
+        with closing(sqlite3.connect(ACCOUNTS)) as accounts:
+            row = accounts.execute("SELECT username FROM users WHERE id=?", (uid,)).fetchone()
+            if row:
+                who = row[0]
     with closing(sqlite3.connect(DB)) as db, db:
         db.execute("INSERT INTO visits(ts,who,page) VALUES(?,?,?)", (now, who, page))
 

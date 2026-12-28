@@ -46,10 +46,10 @@ export default function Activity(){
     <Link to="/guide">‹ 返回导航</Link>
     <button disabled={busy} onClick={()=>load()}>刷新动态</button>
     <h1>网站动态</h1>
-    <p>近 7 天 · 北京时间 · 公开可见<br/>登录用户使用临时编号，访客匿名显示。</p>
+    <p>近 7 天 · 北京时间 · 公开可见<br/>登录后显示账号名，未登录时显示为访客。</p>
     {items.map(({id,ts,who,page},i)=><article key={id}>
       <time>{clock.format(ts*1000)}</time>{i===0&&<strong>最新</strong>}
-      <h2>{who} <span>访问了</span> {page}</h2>
+      <h2><bdi>{who}</bdi> <span>访问了</span> {page}</h2>
     </article>)}
     <div role="status">{busy?"加载中…":error?"读取失败，请重试":!items.length?"暂无访问记录":!more?"已显示全部记录":""}</div>
     {more&&<button disabled={busy} onClick={()=>load(items[items.length-1].id)}>加载更早的动态</button>}
