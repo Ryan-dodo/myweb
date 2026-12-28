@@ -74,3 +74,18 @@ class FarmTest(unittest.TestCase):
         self.assertEqual(self.act(1, "open", plot=1)["me"]["coins"], 60)
         with self.assertRaises(HTTPException):
             self.act(1, "open", plot=2)
+
+    def test_pet_change(self):
+        with self.assertRaises(HTTPException):
+            self.act(1,"switch",dog=2)
+        for level in (6, 18, 100):
+            with self.db:
+                f = load(self.db, 1)
+                f.update(dog=0, xp=lifespan(f["birth"])*(level-1)**2/9801)
+                save(self.db, 1, f)
+            changed = self.act(1,"switch",dog=3)["me"]
+            self.assertEqual(changed["pet"]["level"], level-5)
+            self.assertEqual(changed["fed"], self.now)
+            self.assertEqual(self.act(1,"view")["me"]["pet"]["dog"],3)
+            with self.assertRaises(HTTPException):
+                self.act(1,"switch",dog=3)

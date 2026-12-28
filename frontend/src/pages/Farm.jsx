@@ -10,11 +10,14 @@ function duration(t){
     s>=60 ? Math.floor(s/60)+"分"+s%60+"秒" : s+"秒";
 }
 
-function Dog({stage="幼年"}){
+const pups=["蜜糖柴犬","黑白边牧","奶油贵宾","斑点狗","雪地哈士奇"];
+function Dog({stage="幼年",dog=0}){
+  const coat=["#ed9b44","#464859","#edd5aa","#fffdf7","#899bae"][dog];
+  const ear=["#ae5e32","#272736","#bd8558","#42393a","#535e79"][dog];
   const adult=stage==="成年", pup=stage==="幼年";
-  return <svg className="ff-dog" viewBox="0 0 160 148" role="img" aria-label={stage+"小狗"}>
+  return <svg className="ff-dog" viewBox="0 0 160 148" role="img" aria-label={stage+pups[dog]}>
     <ellipse cx="80" cy="135" rx="62" ry="8" fill="#455e3538"/>
-    <g stroke="#643c29" strokeWidth="4" strokeLinejoin="round" fill="#ed9b44">
+    <g stroke="#643c29" strokeWidth="4" strokeLinejoin="round" fill={coat}>
       <path d="M105 110Q141 115 134 81Q169 124 109 129Z"/>
       <rect x={pup?50:42} width={pup?60:76} y="67" height="66" rx="28"/>
       <path fill="#fff3d8" d="M57 97Q81 74 103 97L100 132H59Z"/>
@@ -22,10 +25,14 @@ function Dog({stage="幼年"}){
       <path d="M45 85L114 85L81 117Z" fill={adult?"#d74b38":pup?"#f9d957":"#289a93"}/>
       {adult&&<circle cx="81" cy="111" r="9" fill="#ffd054"/>}
       <g transform={pup?"translate(-7 7) scale(1.09)":adult?"translate(9 -2) scale(.89)":"translate(0 1)"}>
-        <path d={pup?"M37 53Q4 67 17 29Q35 4 57 30M123 53Q156 67 143 29Q125 4 103 30":"M31 54L29 4L65 27M129 54L131 4L95 27"} fill="#ae5e32"/>
+        <path d={dog===2||dog===3||(dog===0&&pup)?"M37 53Q4 67 17 29Q35 4 57 30M123 53Q156 67 143 29Q125 4 103 30":"M31 54L29 4L65 27M129 54L131 4L95 27"} fill={ear}/>
         <rect x="26" y="17" width="108" height="81" rx="39"/>
+        {dog===1&&<path fill="white" stroke="none" d="M73 19H88L85 38L110 74H50L75 38Z"/>}
+        {dog===2&&<path fill="#ffeac3" d="M27 42Q10 27 32 20Q32 1 55 10Q70-6 83 9Q106-3 113 14Q137 10 134 35Q114 46 99 31Q78 45 64 32Q43 47 27 42Z"/>}
+        {dog===3&&<g fill="#51474a" stroke="none"><circle cx="53" cy="51" r="19"/><circle cx="101" cy="29" r="9"/><circle cx="119" cy="43" r="5"/></g>}
+        {dog===4&&<path fill="white" stroke="none" d="M28 37Q58 36 72 60L80 30L88 60Q107 36 132 37L128 70H32Z"/>}
         <path stroke="none" fill="#fff3d8" d="M29 62Q43 52 67 68Q80 55 93 68Q117 52 131 62Q129 97 80 96Q31 97 29 62"/>
-        <g fill="#38251d" stroke="none">
+        <g fill="#38251d" stroke={dog===4?"#59c7fe":"#fff"} strokeWidth={dog===1||dog===3||dog===4?2:0}>
           <ellipse cx="55" cy="54" rx="5" ry="7"/><ellipse cx="105" cy="54" rx="5" ry="7"/>
           <path d="M71 65Q80 60 89 65Q88 73 80 74Q72 73 71 65"/>
         </g>
@@ -37,6 +44,7 @@ function Dog({stage="幼年"}){
 }
 
 export default function Farm(){
+  const [pick,select]=useState(0),[changing,change]=useState(false);
   const [data,setData]=useState(null), [note,notify]=useState(""), [busy,setBusy]=useState(false);
   const [now,setNow]=useState(0),[seed,choose]=useState("萝卜"),[cheers,cheer]=useState(0);
   const lock=useRef(false), offset=useRef(0);
@@ -53,6 +61,7 @@ export default function Farm(){
       if(!res.ok)throw Error(typeof d.detail==="string"?d.detail:"请刷新农场");
       offset.current=d.now-Date.now()/1000;
       setNow(d.now);setData(d);notify(d.message||"");
+      if(action==="switch")change(false);
       if(action==="steal")cheer(0);
     }catch(e){notify(e instanceof SyntaxError?"农场暂时不可用":e.message);}
     finally{setBusy(false);lock.current=false;}
@@ -90,9 +99,9 @@ export default function Farm(){
     {note&&<div role="status" className="ff-note">{note} <button onClick={()=>view(visit?.id)}>刷新</button></div>}
     <section className="ff-sky">
 
-      <Dog stage={pet?.stage}/>
+      <Dog stage={pet?.stage} dog={pet?.dog??pick}/>
       <div className="ff-info">
-        <small>{visit?visit.name+" 的农场":me?"我的农场":"欢迎来到风铃谷"}</small>
+        <small>{visit?visit.name+" 的农场":me?pups[pet.dog??0]:"欢迎来到风铃谷"}</small>
         <h2>{pet?pet.stage+" · Lv."+pet.level:"领养第一只灵宠"}</h2>
         {pet?<><progress value={pet.progress} max="100"/>
         <div>{pet.level===100?"已满级":pet.remaining==null?"":"升级还需 "+duration(pet.remaining)+" 成长"}</div>
@@ -100,9 +109,24 @@ export default function Farm(){
         {visit?<button onClick={()=>view()}>回我的农场</button>:
         <button disabled={busy||now-me.fed<3600} onClick={()=>run("feed")}>
           {now-me.fed<3600?"刚吃饱啦":"买饲料并喂食 · 10 金"}</button>}</>:
-        data?.login?<Link to="/">登录后领取 →</Link>:<button disabled={busy||!data} onClick={()=>run("adopt")}>{data?"领取小狗和 100 金币":"正在进村…"}</button>}
+        data?.login?<Link to="/">登录后领取 →</Link>:<button disabled={busy||!data} onClick={()=>run("adopt",{dog:pick})}>{data?"领取小狗和 100 金币":"正在进村…"}</button>}
       </div>
     </section>
+    {data&&!data.login&&!visit&&<section className="ff-card ff-select">
+      {me&&!changing?<div className="ff-row">
+        <b>{pups[pet.dog??0]}</b>
+        <button disabled={pet.level<6||busy} onClick={()=>{select(pet.dog??0);change(true);}}>
+          {pet.level<6?"6 级解锁换犬":"更换灵宠 · 降 5 级"}</button></div>:<>
+        <h3>{me?"更换灵宠":"挑选你的第一只小狗"}</h3>
+        <div className="ff-picks">{pups.map((name,i)=><button key={name} aria-pressed={pick===i} onClick={()=>select(i)}>
+          <Dog dog={i} stage={me?(pet.level<10?"幼年":pet.level<18?"青年":"成年"):"幼年"}/>{name}
+        </button>)}</div>
+        {me?<><p>更换为{pups[pick]}后，等级从 {pet.level} 降到 {pet.level-5}，饱腹状态保持不变。</p>
+          <div className="ff-row"><button onClick={()=>change(false)}>取消</button>
+          <button disabled={pick===pet.dog||busy} onClick={()=>run("switch",{dog:pick})}>确认更换并降 5 级</button></div></>:
+          <p>已选{pups[pick]}，点击上方领取。五种灵宠的成长和对决规则相同。</p>}
+      </>}
+    </section>}
     {me&&<>
       <div className="ff-pasture">
         <div className="ff-grid">{(visit||me).plots.map((p,i)=>{
@@ -137,7 +161,7 @@ export default function Farm(){
     </details>
     {fight&&<div className="ff-shade"><section role="dialog" aria-label="灵宠对决" className="ff-card">
       <h2>被发现了！灵宠对决</h2>
-      <div className="ff-row"><Dog stage={me.pet.stage}/>VS<Dog stage={fight.rival.stage}/></div>
+      <div className="ff-row"><Dog stage={me.pet.stage} dog={me.pet.dog}/>VS<Dog stage={fight.rival.stage} dog={fight.rival.dog}/></div>
       <b>我方 Lv.{me.pet.level} · 守卫 Lv.{fight.rival.level}</b>
       <p>胜率 {fight.odds+cheers}% 剩余 {duration(fight.end-now)}</p>
       {now<fight.end?<button onClick={()=>cheer(c=>Math.min(15,c+1))}>给小狗加油！ {cheers}/15</button>:

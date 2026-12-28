@@ -56,3 +56,10 @@
 .ff-grid span{font-size:26px}
 .ff-shop{grid-template-columns:repeat(auto-fit,minmax(68px,1fr))}
 @media(max-width:420px){.ff-sky{min-height:281px}.ff-info{width:54%}.ff-sky .ff-dog{width:38%}}
+.ff-select{margin:0;border-radius:0;box-shadow:none;padding:10px}
+.ff-select button:disabled{opacity:.6}
+.ff-picks{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:8px}
+.ff-picks button{padding:5px 0;background:#eee6d2;color:#544332;border:2px solid transparent;font-size:11px}
+.ff-picks button[aria-pressed=true]{border-color:#377f56;background:#d3edb7}
+.ff-picks svg{display:block;width:100%}
+.ff-select p{margin:6px 0}

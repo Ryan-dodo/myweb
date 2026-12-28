@@ -117,6 +117,8 @@ export default function Guide() {
     );
   }
 
+  visibleMenuItems = [...visibleMenuItems];
+  visibleMenuItems.splice(1,0,{title:"更新日志",icon:"📜",desc:"看看网站最近有哪些变化",path:"/updates",color:"#ffbe76"});
   return (
     <div className="guide-page">
       <div className="glow glow-1" />

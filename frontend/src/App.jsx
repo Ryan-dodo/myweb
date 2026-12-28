@@ -1,3 +1,4 @@
+import Updates from "./pages/Updates";
 import Farm from "./pages/Farm";
 import Screws from "./pages/Screws";
 import ComingSoon from "./pages/ComingSoon";
@@ -21,6 +22,7 @@ function App() {
         <Route path="/logined" element={<LoginedPage />} />
         <Route path="/ourpage" element={<OurPage />} />
         <Route path="/guide" element={<GuidePage />} />
+        <Route path="/updates" element={<Updates />} />
         <Route path="/todo" element={<ComingSoon name="任务管理" />} />
         <Route path="/setting" element={<ComingSoon name="系统设置" />} />
         <Route path="/page-b" element={<ComingSoon name="个人首页" />} />

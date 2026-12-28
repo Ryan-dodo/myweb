@@ -29,6 +29,7 @@ class Move(BaseModel):
     action: str = "view"
     target: int = Field(0, ge=0, le=2**53)
     plot: int = Field(0, ge=0, le=len(LAND)-1)
+    dog: int = Field(0, ge=0, le=4, strict=True)
     crop: str = ""
     token: str = ""
     cheers: int = Field(0, ge=0, le=15)
@@ -53,6 +54,7 @@ def lifespan(start):
 
 
 def upgrade(f):
+    f.setdefault("dog", 0)
     f.setdefault("birth", f["fed"]-f["xp"])
     f["plots"].extend([None]*(len(LAND)-len(f["plots"])))
     return f
@@ -67,7 +69,7 @@ def pet(f, now):
     level = bisect_right(marks, xp)
     remaining = marks[level]-xp if level < 100 else 0
     progress = 1-remaining/(marks[level]-marks[level-1]) if level < 100 else 1
-    return dict(level=level, progress=round(progress*100, 2), remaining=remaining,
+    return dict(dog=f.get("dog", 0), level=level, progress=round(progress*100, 2), remaining=remaining,
                 stage="幼年" if level < 5 else "青年" if level < 13 else "成年",
                 speed=100 if age < DAY else 30 if age < 3*DAY else 0)
 
@@ -142,7 +144,7 @@ def play(db, uid, move, now):
         if a == "view":
             return {"me": None, "now": now}
         require(a == "adopt", "请先领取灵宠")
-        f = dict(coins=100, birth=now, fed=now, xp=0, plots=[None]*len(LAND), day=day, used=0, battle=None)
+        f = dict(dog=move.dog, coins=100, birth=now, fed=now, xp=0, plots=[None]*len(LAND), day=day, used=0, battle=None)
     else:
         require(a != "adopt", "已领取过灵宠")
     if f["day"] != day:
@@ -152,7 +154,21 @@ def play(db, uid, move, now):
     require(not f["battle"] or a in ("view", "finish"), "请先完成对决")
     p = f["plots"][move.plot]
     msg = ""
-    if a == "open":
+    if a == "switch":
+        old = pet(f, now)
+        require(old["level"] >= 6, "灵宠达到 6 级后可以更换")
+        require(move.dog != f["dog"], "已经是这只小狗了")
+        # Preserve fractional progress and the hunger clock, even at the cap.
+        total = lifespan(f["birth"])
+        idx = old["level"]-6
+        fraction = old["progress"]/100 if old["level"] < 100 else 0
+        start = total*idx*idx/9801
+        end = total*(idx+1)*(idx+1)/9801
+        target = start + min(.9999, fraction)*(end-start)
+        f["xp"] = target-growth(now-f["fed"])+.000001
+        f["dog"] = move.dog
+        msg = f'灵宠已更换，等级降至 {idx+1} 级'
+    elif a == "open":
         require(p is None, "已经开垦")
         require(move.plot == f["plots"].index(None), "请从相邻的下一块地开始开垦")
         cost = LAND[len(LAND)-f["plots"].count(None)]
