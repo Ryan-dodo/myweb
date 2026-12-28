@@ -72,14 +72,7 @@ function LoginedPage() {
               block
               icon={<HomeOutlined />}
               onClick={() => {
-                const pageMap = {
-                  'A001': '/guide',
-                  'B002': '/page-b',
-                  'C003': '/page-c',
-                };
-                const code = userInfo.invite_code || '';
-                const target = pageMap[code] || '/';
-                navigate(target, { state: { fromAccount: true } });
+                navigate('/guide', { state: { fromAccount: true } });
               }}
               className="action-button"
             >

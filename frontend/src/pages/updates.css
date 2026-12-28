@@ -14,3 +14,9 @@
 .activity article{padding-bottom:16px}
 .activity h2 span,.activity [role=status]{color:#a6bbd1;font-size:14px}
 .activity bdi{overflow-wrap:anywhere}
+.pref-card{padding:22px;border:1px solid #354e69;background:#15263b;border-radius:22px;overflow-wrap:anywhere}
+.pref-card input{display:block;width:100%;box-sizing:border-box;background:#0c192c;border:1px solid #466886;border-radius:12px;padding:14px;color:white;font-size:16px;margin:8px 0 18px}
+.pref-card button{background:#83ddfd;color:#0b1931;padding:11px 15px;border:none;border-radius:12px;margin:0 8px 8px 0}
+.pref-card button+button{background:#293e57;color:white}
+.pref-card button:disabled{opacity:.5}
+.preferences [role=status]{color:#94e9cc;margin-top:18px}

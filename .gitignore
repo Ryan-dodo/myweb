@@ -11,3 +11,4 @@ dist/
 /backend/__pycache__/
 /backend/.photo-backup-v1/
 /backend/activity.db*
+/backend/board.db*

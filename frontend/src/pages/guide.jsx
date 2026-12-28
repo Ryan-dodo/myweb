@@ -1,4 +1,5 @@
 
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./guide.css";
 
@@ -66,34 +67,24 @@ const menuItems = [
 export default function Guide() {
   const navigate = useNavigate();
 
-  // =========================
-  // ① 获取当前登录用户
-  // =========================
-  const userInfoString = localStorage.getItem("userInfo");
+  const [inviteCode,setInviteCode]=useState(()=>{
+    try { return JSON.parse(localStorage.getItem("userInfo"))?.invite_code||""; }
+    catch { return ""; }
+  });
+  useEffect(()=>{
+    if(!localStorage.getItem("userInfo"))return;
+    const controller=new AbortController();
+    fetch("/api/settings",{cache:"no-store",signal:controller.signal})
+      .then(r=>r.ok?r.json():null)
+      .then(data=>{
+        if(!data?.user||controller.signal.aborted)return;
+        setInviteCode(data.user.invite_code);
+        localStorage.setItem("userInfo",JSON.stringify(data.user));
+      }).catch(()=>{});
+    return ()=>controller.abort();
+  },[]);
 
-  let userInfo = null;
-
-  try {
-    userInfo = userInfoString
-      ? JSON.parse(userInfoString)
-      : null;
-  } catch (error) {
-    console.error("userInfo 解析失败:", error);
-    userInfo = null;
-  }
-
-  // =========================
-  // ② 获取邀请码
-  // =========================
-  const inviteCode = userInfo?.invite_code || "";
-
-  console.log("当前用户:", userInfo);
-  console.log("当前邀请码:", inviteCode);
-
-  // =========================
-  // ③ 根据邀请码决定显示哪些导航
-  // =========================
-  let visibleMenuItems = [];
+  let visibleMenuItems;
 
   if (inviteCode === "A001") {
     // A001：显示全部
@@ -102,7 +93,7 @@ export default function Guide() {
     // B002：显示部分
     visibleMenuItems = menuItems.filter((item) =>
       [
-        "/profile", "/files", "/dice", "/screws", "/farm",
+        "/setting", "/files", "/dice", "/screws", "/farm",
         "/ourpage",
         "/todo",
       ].includes(item.path)
@@ -111,7 +102,7 @@ export default function Guide() {
     // 无邀请码 / 其他邀请码：只显示基础功能
     visibleMenuItems = menuItems.filter((item) =>
       [
-        "/profile", "/files", "/dice", "/screws", "/farm",
+        "/setting", "/files", "/dice", "/screws", "/farm",
         "/ourpage",
       ].includes(item.path)
     );
@@ -120,6 +111,7 @@ export default function Guide() {
   visibleMenuItems = [...visibleMenuItems];
   visibleMenuItems.splice(1,0,{title:"更新日志",icon:"📜",desc:"看看网站最近有哪些变化",path:"/updates",color:"#ffbe76"});
   visibleMenuItems.splice(2,0,{title:"网站动态",icon:"📡",desc:"公开展示近 7 天的账号访问记录",path:"/activity",color:"#64dfc4"});
+  visibleMenuItems.push({title:"自由画板",icon:"🎨",desc:"和大家画在同一张画布上",path:"/board",color:"#fe98ae"});
   return (
     <div className="guide-page">
       <div className="glow glow-1" />

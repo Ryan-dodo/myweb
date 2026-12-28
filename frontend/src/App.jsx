@@ -1,3 +1,5 @@
+import Board from "./pages/Board";
+import Settings from "./pages/Settings";
 import Activity, {VisitTracker} from "./pages/Activity";
 import Updates from "./pages/Updates";
 import Farm from "./pages/Farm";
@@ -27,12 +29,13 @@ function App() {
         <Route path="/updates" element={<Updates />} />
         <Route path="/activity" element={<Activity />} />
         <Route path="/todo" element={<ComingSoon name="任务管理" />} />
-        <Route path="/setting" element={<ComingSoon name="系统设置" />} />
+        <Route path="/setting" element={<Settings />} />
         <Route path="/page-b" element={<ComingSoon name="个人首页" />} />
         <Route path="/page-c" element={<ComingSoon name="个人首页" />} />
         <Route path="/dice" element={<Dice />} />
         <Route path="/screws" element={<Screws />} />
         <Route path="/farm" element={<Farm />} />
+        <Route path="/board" element={<Board />} />
         <Route path="/files" element={<Files />} />
           <Route path="/ai" element={<AI />} />
           <Route path="/photography" element={<Photography />} />

@@ -1,3 +1,5 @@
+import board
+import invites
 import asyncio
 import activity
 from contextlib import suppress
@@ -40,6 +42,7 @@ async def lifespan(app):
     migrate()
     initialize_farm()
     activity.cleanup()
+    board.initialize()
     task = asyncio.create_task(activity.sweep())
     try:
         yield
@@ -53,6 +56,8 @@ app = FastAPI(lifespan=lifespan)
 app.include_router(router)
 app.include_router(farm_router)
 app.include_router(activity.router)
+app.include_router(board.router)
+app.include_router(invites.router)
 
 
 # 初始化数据库
