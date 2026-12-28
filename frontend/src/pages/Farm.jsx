@@ -64,10 +64,18 @@ export default function Farm(){
       lock.current=true;
       setBusy(true);
     }
+    // Older mobile browsers support AbortController but lack AbortSignal.any/timeout.
+    const timer=setTimeout(()=>{
+      if(!controller.signal.aborted){
+        controller.abort();
+        notify("请求超时，请刷新查看最新状态");
+      }
+    },12000);
     try{
       const res=await fetch("/api/farm",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action:background?"view":action,...args}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(12000)])});
-      if(res.status===401){setData({login:true});return;}
+        body:JSON.stringify({action:background?"view":action,...args}),signal:controller.signal});
+      if(controller.signal.aborted)return;
+      if(res.status===401){notify("");setData({login:true});return;}
       const d=await res.json();
       if(controller.signal.aborted)return;
       if(!res.ok)throw Error(typeof d.detail==="string"?d.detail:"请刷新农场");
@@ -78,7 +86,11 @@ export default function Farm(){
       if(action==="switch")change(false);
       if(action==="steal"||action==="duel")cheer(0);
     }catch(e){if(!controller.signal.aborted)notify(e instanceof SyntaxError?"农场暂时不可用":e.message);}
-    finally{if(!background){setBusy(false);lock.current=false;}}
+    finally{
+      clearTimeout(timer);
+      if(refreshRequest.current===controller)refreshRequest.current=null;
+      if(!background){setBusy(false);lock.current=false;}
+    }
   },[]);
   useEffect(()=>{
     const first=setTimeout(()=>run(),0);
@@ -134,7 +146,7 @@ export default function Farm(){
         {visit?<button onClick={()=>view()}>回我的农场</button>:
         <button disabled={busy||(!pet.waiting&&now-me.fed<3600)} onClick={()=>run("feed")}>
           {pet.waiting?"首次喂食 · 10 金":now-me.fed<3600?"刚吃饱啦":"买饲料并喂食 · 10 金"}</button>}</>:
-        data?.login?<Link to="/">登录后领取 →</Link>:<button disabled={busy||!data} onClick={()=>run("adopt",{dog:pick})}>{data?"领取小狗和 100 金币":"正在进村…"}</button>}
+        data?.login?<Link to="/">登录后领取 →</Link>:<button disabled={busy||!data} onClick={()=>run("adopt",{dog:pick})}>{data?"领取小狗和 100 金币":note?"请点击上方刷新":"正在进村…"}</button>}
       </div>
     </section>
     {data&&!data.login&&!visit&&<section className="ff-card ff-select">
