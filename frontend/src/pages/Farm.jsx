@@ -170,10 +170,15 @@ export default function Farm(){
         <button disabled={busy||me.day===me.signed} onClick={()=>run("checkin")}>
           {me.day===me.signed?"今日已签到":"签到领 "+data.reward+" 金币"}</button>
       </div>}
+      {!visit&&Object.keys(me.basket||{}).length>0&&<div className="ff-row ff-checkin">
+        <strong>🧺 菜篮 · {Object.entries(me.basket).map(([crop,item])=>crop+" × "+item.count).join("、")}</strong>
+        <button disabled={busy} onClick={()=>run("sell_basket")}>
+          全部卖出 +{Object.values(me.basket).reduce((sum,item)=>sum+item.value,0)} 金币</button>
+      </div>}
       {visit&&<section className="ff-card ff-duel">
         <div className="ff-row"><strong>主动对决 {me.used} / {data.limit}</strong>
           <button disabled={busy||me.used>=data.limit} onClick={()=>run("duel",{target:visit.id})}>主动对决</button></div>
-        <p>主动对决输赢各 5 金币。偷菜只争作物，不扣金币，不占主动次数。</p>
+        <p>主动对决输赢各 5 金币。偷菜只争作物，无金币奖惩，不占主动次数。</p>
       </section>}
       <div className="ff-pasture">
         <div className="ff-grid">{(visit||me).plots.map((p,i)=>{
@@ -193,7 +198,7 @@ export default function Farm(){
             }}>
             <span>{!p?i===next&&!visit?"⛏️":"🌿":!name?"🌰":mature?icon(name):!p.ready?"💧":"🌱"}</span>
             <b>{visit?(p?.tried?"今日已试":p?.can?"偷"+name:mature?"不可偷":name||"空地"):text}</b>
-            {p?.taken>0&&<small>被偷走 {p.taken} 金</small>}
+            {p?.taken>0&&<small>收成减少一份</small>}
           </button>;
         })}</div>
       </div>
@@ -227,7 +232,7 @@ export default function Farm(){
     </div>}
     <details className="ff-card"><summary>农场手册</summary>
       <p>新领养的小狗需要手动喂食一次才开始成长。任何等级都可以更换灵宠，换犬扣 5 级，最低保留 1 级。最高 100 级，持续正常喂养最快在首次喂食十周年满级。前期升级快，等级越高用时越长。5 级进入青年，13 级成年。每次喂食后 24 小时正常成长，随后减至 30%，满三天停止。离线也会成长。</p>
-      <p>拜访不触发对决。签到每天领 20 金币。偷菜不限总次数，每座农场的每块地每天只可尝试一次，输赢均计入，换种不重置。签到、偷菜和主动对决均在北京时间零点刷新。只有主动对决每天限 3 次，防守不占次数。主动对决双方各需至少 20 金币，各暂扣 5 金币，胜者获得 10 金币。对决时有 6 秒加油，每点一次胜率增加 1 个百分点，最多加 15。等级越高越占优势，失败当天不能再偷该地。每茬最多被偷成功一次。</p>
+      <p>拜访不触发对决。签到每天领 20 金币。偷菜不限总次数，每座农场的每块地每天只可尝试一次，输赢均计入，换种不重置。签到、偷菜和主动对决均在北京时间零点刷新。只有主动对决每天限 3 次，防守不占次数。主动对决双方各需至少 20 金币，各暂扣 5 金币，胜者获得 10 金币。对决时有 6 秒加油，每点一次胜率增加 1 个百分点，最多加 15。等级越高越占优势，失败当天不能再偷该地。每茬最多被偷成功一次。偷菜输赢都不转移金币，偷到的作物放入菜篮，回自己农场卖出才会获得金币。</p>
       {data?.crops&&Object.entries(data.crops).map(([name,[cost,value]])=><p key={name}>{icon(name)} {name} 种子 {cost} 金 · 售价 {value} 金</p>)}
     </details>
     {!fight&&me?.outcome&&<div className="ff-shade"><section role="dialog" aria-modal="true" aria-label="对决结果" className="ff-card">

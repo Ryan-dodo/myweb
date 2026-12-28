@@ -211,7 +211,7 @@ def start_duel(db, uid, f, move, now):
     if move.target != NPC:
         record(other, now, visitor(db, uid)+" "+kind)
     save(db, move.target, other)
-    return "偷菜对决不扣金币，获胜可卖出作物" if crop_id else "双方各暂扣 5 金币，胜者拿走 10 金币"
+    return "偷菜无金币奖惩，获胜后作物放入菜篮" if crop_id else "双方各暂扣 5 金币，胜者拿走 10 金币"
 
 
 def settle(db, uid, f, now, cheers=0):
@@ -224,22 +224,33 @@ def settle(db, uid, f, now, cheers=0):
         return "对方农场不存在，已退回金币"
     timeout = now >= b["end"]+20
     won = not timeout and secrets.randbelow(100) < b["odds"]+cheers
-    winner = f if won else other
-    winner["coins"] += 2*stake
-    result = f"对决获胜！+{stake} 金币" if won else f"对决失败，-{stake} 金币"
-    defense = f"你的灵宠防守失败，-{stake} 金币" if won else f"你的灵宠防守成功，+{stake} 金币"
-    if not stake:
-        result = "对决获胜！" if won else "对决失败，未扣金币。今天不能再偷这块地。"
+    raid = b["id"] is not None
+    if raid:
+        # Return any old reservation to its original owner, regardless of outcome.
+        if stake:
+            f["coins"] += stake
+            other["coins"] += stake
+        result = "偷菜获胜！" if won else "偷菜失败，今天不能再偷这块地。"
         defense = "你的灵宠未能拦住对方" if won else "你的灵宠守住了作物"
-    if won and b["id"]:
-        p = other["plots"][b["plot"]]
-        if p and p.get("id")==b["id"] and not p.get("taken"):
-            p["taken"] = CROPS[p["crop"]][1]//4
-            f["coins"] += p["taken"]
-            result += f' 偷到{p["crop"]} +{p["taken"]} 金币'
-            defense += f'，{p["crop"]}被偷走价值 {p["taken"]} 金币的收成'
-        else:
-            result += " 原作物已被收走"
+        if won:
+            p = other["plots"][b["plot"]]
+            if p and p.get("id") == b["id"] and not p.get("taken"):
+                crop = p["crop"]
+                p["taken"] = CROPS[crop][1]//4
+                item = f.setdefault("basket", {}).setdefault(crop, {"count": 0, "value": 0})
+                item["count"] += 1
+                item["value"] += p["taken"]
+                result += f"{crop}已放入菜篮，回自己农场可卖出。"
+                defense += f"，{crop}被偷走一份"
+            else:
+                result += "原作物已收走。"
+        result += "双方无金币奖惩。"
+        defense += "，无金币奖惩"
+    else:
+        winner = f if won else other
+        winner["coins"] += 2*stake
+        result = f"对决获胜！+{stake} 金币" if won else f"对决失败，-{stake} 金币"
+        defense = f"你的灵宠防守失败，-{stake} 金币" if won else f"你的灵宠防守成功，+{stake} 金币"
     when = min(now, b["end"]+20)
     if b["target"] != NPC:
         record(other, when, visitor(db, uid)+" 与你对决，"+defense)
@@ -357,6 +368,13 @@ def play(db, uid, move, now):
         if move.target != NPC:
             record(other, now, visitor(db, uid)+" 来访")
             save(db, move.target, other)
+    elif a == "sell_basket":
+        basket = f.get("basket")
+        require(basket, "菜篮已空")
+        total = sum(item["value"] for item in basket.values())
+        f["coins"] += total
+        f["basket"] = {}
+        msg = f"菜篮已卖出，获得 {total} 金币"
     elif a == "read_updates":
         require(0 < move.seen <= 10000000, "无效的更新编号")
         f["farm_seen"] = max(f.get("farm_seen", 0), move.seen)
