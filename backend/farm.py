@@ -27,7 +27,7 @@ CROPS = {
 }
 
 
-SEASON = "opening-3"
+SEASON = "opening-4"
 NPC = -1  # Farm-only identity, never a login or a session.
 NPC_NAME = "NPC老爷爷"
 
@@ -38,7 +38,17 @@ def open_season(db):
     db.execute("CREATE TABLE IF NOT EXISTS farm_seasons(name TEXT PRIMARY KEY, opened INTEGER NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS farms(uid INTEGER PRIMARY KEY,state TEXT NOT NULL)")
     if db.execute("INSERT OR IGNORE INTO farm_seasons VALUES (?,?)", (SEASON, int(time.time()))).rowcount:
-        db.execute("DELETE FROM farms")
+        # Return NPC stakes held by challenges that disappear with player saves.
+        held = db.execute("""
+            SELECT sum(json_extract(state, '$.battle.stake')) FROM farms
+            WHERE uid > 0 AND json_extract(state, '$.battle.target') = ?
+        """, (NPC,)).fetchone()[0]
+        if held:
+            db.execute("""
+                UPDATE farms SET state=json_set(state, '$.coins',
+                    json_extract(state, '$.coins') + ?) WHERE uid=?
+            """, (held, NPC))
+        db.execute("DELETE FROM farms WHERE uid > 0")
 
 
 def initialize_farm():

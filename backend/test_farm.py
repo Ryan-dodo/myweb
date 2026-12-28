@@ -100,9 +100,13 @@ class FarmTest(unittest.TestCase):
                 self.act(1,"switch",dog=3)
 
     def test_opening_only_once(self):
+        from farm import NPC
         self.plant(0)
+        original = load(self.db, NPC)
+        self.act(1, "duel", target=NPC)
         with self.db:
             open_season(self.db)
+        self.assertEqual(load(self.db, NPC), original)
         for uid in (1,2):
             self.assertIsNone(self.act(uid,"view")["me"])
         fresh = self.act(1,"adopt",dog=4)["me"]
