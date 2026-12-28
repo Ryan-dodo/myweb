@@ -1,3 +1,6 @@
+import asyncio
+import activity
+from contextlib import suppress
 import ai_quota
 import json
 from farm import initialize_farm, router as farm_router
@@ -36,12 +39,20 @@ async def lifespan(app):
     ai_quota.initialize()
     migrate()
     initialize_farm()
-    yield
+    activity.cleanup()
+    task = asyncio.create_task(activity.sweep())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
 
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(router)
 app.include_router(farm_router)
+app.include_router(activity.router)
 
 
 # 初始化数据库

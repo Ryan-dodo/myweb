@@ -1,3 +1,4 @@
+import Activity, {VisitTracker} from "./pages/Activity";
 import Updates from "./pages/Updates";
 import Farm from "./pages/Farm";
 import Screws from "./pages/Screws";
@@ -17,12 +18,14 @@ import AI from "@/pages/ai.jsx";
 function App() {
   return (
     <BrowserRouter>
+      <VisitTracker/>
       <Routes>
         <Route path="/" element={<LoginPage />} />
         <Route path="/logined" element={<LoginedPage />} />
         <Route path="/ourpage" element={<OurPage />} />
         <Route path="/guide" element={<GuidePage />} />
         <Route path="/updates" element={<Updates />} />
+        <Route path="/activity" element={<Activity />} />
         <Route path="/todo" element={<ComingSoon name="任务管理" />} />
         <Route path="/setting" element={<ComingSoon name="系统设置" />} />
         <Route path="/page-b" element={<ComingSoon name="个人首页" />} />
