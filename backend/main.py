@@ -1,6 +1,6 @@
 import ai_quota
 import json
-from farm import router as farm_router
+from farm import initialize_farm, router as farm_router
 from gallery import router, start_session, identity, lock
 from photo_storage import ORIGINALS, PREVIEWS, META, migrate
 from contextlib import asynccontextmanager
@@ -35,6 +35,7 @@ from dotenv import load_dotenv
 async def lifespan(app):
     ai_quota.initialize()
     migrate()
+    initialize_farm()
     yield
 
 

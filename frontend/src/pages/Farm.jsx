@@ -115,15 +115,15 @@ export default function Farm(){
     {data&&!data.login&&!visit&&<section className="ff-card ff-select">
       {me&&!changing?<div className="ff-row">
         <b>{pups[pet.dog??0]}</b>
-        <button disabled={pet.level<6||busy} onClick={()=>{select(pet.dog??0);change(true);}}>
-          {pet.level<6?"6 级解锁换犬":"更换灵宠 · 降 5 级"}</button></div>:<>
-        <h3>{me?"更换灵宠":"挑选你的第一只小狗"}</h3>
+        <button disabled={busy} onClick={()=>{select(pet.dog??0);change(true);}}>
+          {pet.level<6?"更换灵宠 · 变为 1 级":"更换灵宠 · 降 5 级"}</button></div>:<>
+        <h3>{me?"更换灵宠":"开服领养 · 挑选你的小狗"}</h3>
         <div className="ff-picks">{pups.map((name,i)=><button key={name} aria-pressed={pick===i} onClick={()=>select(i)}>
           <Dog dog={i} stage={me?(pet.level<10?"幼年":pet.level<18?"青年":"成年"):"幼年"}/>{name}
         </button>)}</div>
-        {me?<><p>更换为{pups[pick]}后，等级从 {pet.level} 降到 {pet.level-5}，饱腹状态保持不变。</p>
+        {me?<><p>更换为{pups[pick]}后，等级从 {pet.level} 变为 {Math.max(1,pet.level-5)}，饱腹状态保持不变。</p>
           <div className="ff-row"><button onClick={()=>change(false)}>取消</button>
-          <button disabled={pick===pet.dog||busy} onClick={()=>run("switch",{dog:pick})}>确认更换并降 5 级</button></div></>:
+          <button disabled={pick===pet.dog||busy} onClick={()=>run("switch",{dog:pick})}>确认更换</button></div></>:
           <p>已选{pups[pick]}，点击上方领取。五种灵宠的成长和对决规则相同。</p>}
       </>}
     </section>}
@@ -155,7 +155,7 @@ export default function Farm(){
       </section>
     </>}
     <details className="ff-card"><summary>农场手册</summary>
-      <p>最高 100 级，持续正常喂养最快在领养十周年满级。前期升级快，等级越高用时越长。5 级进入青年，13 级成年。每次喂食后 24 小时正常成长，随后减至 30%，满三天停止。离线也会成长。</p>
+      <p>任何等级都可以更换灵宠，换犬扣 5 级，最低保留 1 级。最高 100 级，持续正常喂养最快在领养十周年满级。前期升级快，等级越高用时越长。5 级进入青年，13 级成年。每次喂食后 24 小时正常成长，随后减至 30%，满三天停止。离线也会成长。</p>
       <p>每天北京时间零点恢复 5 次偷菜机会。被发现后有 6 秒加油，每点一次胜率增加 1 个百分点，最多加 15。等级越高越占优势，失败不能再偷这茬。每茬最多被偷成功一次。</p>
       {data?.crops&&Object.entries(data.crops).map(([name,[cost,value]])=><p key={name}>{icon(name)} {name} 种子 {cost} 金 · 售价 {value} 金</p>)}
     </details>

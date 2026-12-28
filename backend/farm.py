@@ -25,6 +25,30 @@ CROPS = {
 }
 
 
+SEASON = "opening-1"
+
+
+def open_season(db):
+    # Keep both the wipe and the marker in a single, serialized transaction.
+    db.execute("BEGIN IMMEDIATE")
+    db.execute("CREATE TABLE IF NOT EXISTS farm_seasons(name TEXT PRIMARY KEY, opened INTEGER NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS farms(uid INTEGER PRIMARY KEY,state TEXT NOT NULL)")
+    if db.execute("INSERT OR IGNORE INTO farm_seasons VALUES (?,?)", (SEASON, int(time.time()))).rowcount:
+        db.execute("DELETE FROM farms")
+
+
+def initialize_farm():
+    with closing(sqlite3.connect("myweb.db")) as db, db:
+        open_season(db)
+
+
+@router.get("/api/farm/season")
+def season():
+    with closing(sqlite3.connect("myweb.db")) as db:
+        opened = db.execute("SELECT opened FROM farm_seasons WHERE name=?", (SEASON,)).fetchone()
+        return {"season": SEASON, "opened": opened[0] if opened else None}
+
+
 class Move(BaseModel):
     action: str = "view"
     target: int = Field(0, ge=0, le=2**53)
@@ -156,18 +180,17 @@ def play(db, uid, move, now):
     msg = ""
     if a == "switch":
         old = pet(f, now)
-        require(old["level"] >= 6, "灵宠达到 6 级后可以更换")
         require(move.dog != f["dog"], "已经是这只小狗了")
         # Preserve fractional progress and the hunger clock, even at the cap.
         total = lifespan(f["birth"])
-        idx = old["level"]-6
+        idx = max(0, old["level"]-6)
         fraction = old["progress"]/100 if old["level"] < 100 else 0
         start = total*idx*idx/9801
         end = total*(idx+1)*(idx+1)/9801
         target = start + min(.9999, fraction)*(end-start)
         f["xp"] = target-growth(now-f["fed"])+.000001
         f["dog"] = move.dog
-        msg = f'灵宠已更换，等级降至 {idx+1} 级'
+        msg = f'灵宠已更换，当前等级为 {idx+1} 级'
     elif a == "open":
         require(p is None, "已经开垦")
         require(move.plot == f["plots"].index(None), "请从相邻的下一块地开始开垦")

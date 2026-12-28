@@ -2,7 +2,7 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
-from farm import DAY, HTTPException, Move, growth, play, pet, lifespan, load, save
+from farm import open_season, DAY, HTTPException, Move, growth, play, pet, lifespan, load, save
 
 
 class FarmTest(unittest.TestCase):
@@ -76,16 +76,29 @@ class FarmTest(unittest.TestCase):
             self.act(1, "open", plot=2)
 
     def test_pet_change(self):
-        with self.assertRaises(HTTPException):
-            self.act(1,"switch",dog=2)
-        for level in (6, 18, 100):
+        for level in (1, 2, 3, 4, 5, 6, 7, 18, 100):
             with self.db:
                 f = load(self.db, 1)
                 f.update(dog=0, xp=lifespan(f["birth"])*(level-1)**2/9801)
                 save(self.db, 1, f)
             changed = self.act(1,"switch",dog=3)["me"]
-            self.assertEqual(changed["pet"]["level"], level-5)
+            self.assertEqual(changed["pet"]["level"], max(1, level-5))
             self.assertEqual(changed["fed"], self.now)
             self.assertEqual(self.act(1,"view")["me"]["pet"]["dog"],3)
             with self.assertRaises(HTTPException):
                 self.act(1,"switch",dog=3)
+
+    def test_opening_only_once(self):
+        self.plant(0)
+        with self.db:
+            open_season(self.db)
+        for uid in (1,2):
+            self.assertIsNone(self.act(uid,"view")["me"])
+        fresh = self.act(1,"adopt",dog=4)["me"]
+        self.assertEqual((fresh["coins"],fresh["pet"]["level"],fresh["used"]),(100,1,0))
+        self.assertEqual(fresh["plots"], [None]*9)
+        self.act(1,"open")
+        with self.db:
+            open_season(self.db)
+        self.assertEqual(self.act(1,"view")["me"]["coins"],90)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM users").fetchone()[0],2)
