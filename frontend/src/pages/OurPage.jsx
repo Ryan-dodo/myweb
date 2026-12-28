@@ -154,16 +154,34 @@ export default function OurPage() {
     }
   }
 
+  const authors = new Map();
+  for (let i = messages.length - 1; i >= 0 && authors.size < 12; i--) {
+    const { sender_id, sender_name } = messages[i];
+    if (!authors.has(sender_id)) authors.set(sender_id, sender_name || "群友");
+  }
+  function avatar(id, name) {
+    return <span className="room-avatar" aria-hidden="true" style={{ "--hue": (id * 83 + 120) % 360 }}>
+      {Array.from(name || "友")[0]}
+    </span>;
+  }
+
   return <main className="public-room" ref={page}>
+    <div className="room-lights" aria-hidden="true"><i/><i/><i/></div>
     <section className="room-card">
+      <h1 className="room-title">聊天室</h1>
       <header>
         <Link to="/guide" aria-label="返回导航"><ArrowLeftOutlined /></Link>
         <div className="room-heading">
-          <h1>{room?.name || "聊天室"}</h1>
+          <h2>{room?.name || "群聊"}</h2>
           <small><TeamOutlined /> 公开群聊</small>
         </div>
         <button aria-label="群设置" title="群设置" disabled={!room} onClick={() => setSettings(true)}><SettingOutlined /></button>
       </header>
+      {authors.size > 0 && <div className="room-members" role="group" aria-label="最近发言的群友">
+        {Array.from(authors, ([id, name]) => <div key={id} title={name}>
+          {avatar(id, name)}<span>{name}</span>
+        </div>)}
+      </div>}
       {offline && <div role="status">连接异常，正在重试…</div>}
       <div className="room-feed" ref={list} role="log" aria-label="群聊消息" aria-live="off"
         onScroll={e => {
@@ -177,12 +195,11 @@ export default function OurPage() {
           const mine = room?.viewer === m.sender_id;
           const date = new Date(m.created_at + "Z");
           return <article key={m.id} className={mine ? "mine" : ""}>
-            <span className="room-avatar" style={{ "--hue": (m.sender_id * 83 + 120) % 360 }}>
-              {Array.from(m.sender_name || "友")[0]}
-            </span>
+            {avatar(m.sender_id, m.sender_name)}
             <div>
-              <small>{mine ? "我" : m.sender_name} <time title={date.toLocaleString()}>{clock.format(date)}</time></small>
+              <small>{mine ? "我" : m.sender_name}</small>
               <div className="room-bubble">{m.content}</div>
+              <time title={date.toLocaleString()}>{clock.format(date)}</time>
             </div>
           </article>;
         })}
