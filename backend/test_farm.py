@@ -31,7 +31,7 @@ class FarmTest(unittest.TestCase):
         self.assertEqual(self.act(1,"view")["me"]["pet"]["speed"], 0)
         self.assertEqual(self.act(1,"feed")["me"]["pet"]["speed"], 100)
 
-    @patch("farm.secrets.randbelow", side_effect=[0, 99, 0, 55])
+    @patch("farm.secrets.randbelow", side_effect=[99, 55])
     def test_fights(self, _):
         for i in range(2):
             self.plant(i)
@@ -40,7 +40,7 @@ class FarmTest(unittest.TestCase):
             battle = self.act(1,"steal",target=2,plot=i)["me"]["battle"]
             self.now += 7
             result = self.act(1,"finish", token=battle["token"], cheers=10)
-            self.assertEqual(result["me"]["coins"],100+i*3)
+            self.assertEqual(result["me"]["coins"],95+i*8)
             with self.assertRaises(HTTPException):
                 self.act(1,"steal",target=2,plot=i)
         self.assertEqual(self.act(2,"sell",plot=1)["me"]["coins"],62)
@@ -54,8 +54,10 @@ class FarmTest(unittest.TestCase):
         for i in range(6):
             self.plant(i)
         self.now += 60
-        for i in range(5):
-            self.act(1,"steal",target=2,plot=i)
+        for i in range(3):
+            battle = self.act(1,"steal" if i else "duel",target=2,plot=i)["me"]["battle"]
+            self.now += 7
+            self.act(1,"finish",token=battle["token"])
         with self.assertRaises(HTTPException):
             self.act(1,"steal",target=2,plot=5)
         self.now = DAY-28800
@@ -160,7 +162,7 @@ class FarmTest(unittest.TestCase):
         self.assertGreater(me["pet"]["progress"],0)
         self.assertEqual(me["coins"],100)
 
-    @patch("farm.secrets.randbelow", return_value=90)
+    @patch("farm.secrets.randbelow", return_value=0)
     def test_grandpa_harvest(self, _):
         from farm import NPC
         self.plant(0)
@@ -168,7 +170,9 @@ class FarmTest(unittest.TestCase):
         visit = self.act(1,"view",target=NPC)["visit"]
         self.assertEqual(visit["name"],"NPC老爷爷")
         self.assertTrue(visit["plots"][0]["can"])
-        self.assertEqual(self.act(1,"steal",target=NPC)["me"]["coins"],103)
+        battle = self.act(1,"steal",target=NPC)["me"]["battle"]
+        self.now += 7
+        self.assertEqual(self.act(1,"finish",token=battle["token"])["me"]["coins"],108)
         with self.assertRaises(HTTPException):
             self.act(2,"steal",target=NPC)
         self.now += 601
@@ -186,4 +190,28 @@ class FarmTest(unittest.TestCase):
         from farm import NPC
         battle = self.act(1,"steal",target=NPC)["me"]["battle"]
         self.now += 7
-        self.assertEqual(self.act(1,"finish",token=battle["token"])["me"]["coins"],103)
+        self.assertEqual(self.act(1,"finish",token=battle["token"])["me"]["coins"],108)
+
+    @patch("farm.secrets.randbelow",return_value=0)
+    def test_visit_and_duel(self,_):
+        f = self.act(1,"visit",target=2)["me"]
+        self.assertIsNone(f["battle"])
+        self.assertEqual(f["used"],0)
+        self.act(1,"view",target=2)
+        events = self.act(2,"view")["me"]["events"]
+        self.assertEqual(len(events),1)
+        battle = self.act(1,"duel",target=2)["me"]["battle"]
+        self.now += 7
+        self.assertEqual(self.act(1,"finish",token=battle["token"])["me"]["coins"],105)
+        defender = self.act(2,"read",seen=events[0]["id"])["me"]
+        self.assertEqual(len(defender["events"]),2)
+        self.assertEqual(defender["coins"],95)
+        self.assertEqual(defender["used"],0)
+        self.assertFalse(self.act(2,"read",seen=defender["serial"])["me"]["events"])
+
+    def test_timeout(self):
+        self.act(1,"duel",target=2)
+        self.now += 30
+        self.assertEqual(self.act(2,"view")["me"]["coins"],105)
+        self.assertEqual(self.act(1,"view")["me"]["coins"],95)
+        self.assertIsNone(load(self.db,1)["battle"])

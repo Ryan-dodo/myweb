@@ -13,7 +13,8 @@ from gallery import identity
 
 router = APIRouter()
 DAY = 86400
-LIMIT = 5
+LIMIT = 3
+STAKE = 5
 LAND = [10, 30, 80, 180, 400, 850, 1800, 3800, 8000]
 CST = timezone(timedelta(hours=8))
 # Seed price, sale value, grow time in seconds, artwork
@@ -58,6 +59,7 @@ class Move(BaseModel):
     plot: int = Field(0, ge=0, le=len(LAND)-1)
     dog: int = Field(0, ge=0, le=4, strict=True)
     crop: str = ""
+    seen: int = Field(0, ge=0)
     previous: str = ""
     token: str = ""
     cheers: int = Field(0, ge=0, le=15)
@@ -158,41 +160,84 @@ def spend(f, price):
     f["coins"] -= price
 
 
-def raid(db, uid, f, move, now):
-    battle = f.get("battle")
-    resolving = move.action == "finish"
-    if resolving:
-        require(battle and move.token == battle["token"], "对决已结束")
-        require(now >= battle["end"], "对决尚未结束")
-        target, index = battle["target"], battle["plot"]
-        f["battle"] = None
-    else:
-        require(f["used"] < LIMIT and move.target != uid, "今日次数已用完或目标无效")
-        target, index = move.target, move.plot
-    other = load(db, target)
+def record(f, now, text):
+    number = f.get("serial", 0)+1
+    f["serial"] = number
+    f["events"] = [dict(id=number, time=now, text=text), *f.get("events", [])[:49]]
+
+
+def visitor(db, uid):
+    return db.execute("SELECT username FROM users WHERE id=?", (uid,)).fetchone()[0]
+
+
+def start_duel(db, uid, f, move, now):
+    require(f["used"] < LIMIT, "今日对决次数已用完")
+    require(move.target != uid, "不能挑战自己")
+    other = load(db, move.target)
     require(other, "农场不存在")
-    p = other["plots"][index]
-    if resolving:
-        if not p or p.get("id") != battle["id"] or p.get("taken"):
-            return "这茬菜已经被收走了"
-        if now > battle["end"] + 20 or secrets.randbelow(100) >= battle["odds"] + move.cheers:
-            return "守卫成功拦住了你，这茬菜不能再偷啦"
-    else:
+    require(min(f["coins"],other["coins"]) >= STAKE+15, "双方需各有至少 20 金币，保留 15 金币经营")
+    crop_id = None
+    kind = "发起灵宠对决"
+    if move.action == "steal":
+        p = other["plots"][move.plot]
         require(eligible(p, uid, now), "这块地暂时不能偷菜")
-        f["used"] += 1
         p["attempts"].append(uid)
-        if secrets.randbelow(100) < 65:
-            rival = pet(other, now)
-            diff = pet(f, now)["level"] - rival["level"]
-            f["battle"] = dict(target=target, plot=index, id=p["id"], rival=rival,
-                               token=secrets.token_hex(12), end=now+6,
-                               odds=max(15, min(80, 50+diff*5)))
-            save(db, target, other)
-            return "被发现了！"
-    p["taken"] = CROPS[p["crop"]][1] // 4
-    f["coins"] += p["taken"]
-    save(db, target, other)
-    return ("对决获胜！" if resolving else "悄悄得手！") + f'卖出{p["crop"]} +{p["taken"]} 金币'
+        crop_id = p["id"]
+        kind = f'尝试偷{p["crop"]}，触发对决'
+    rival = pet(other, now)
+    diff = pet(f, now)["level"]-rival["level"]
+    # Reserve both stakes in this transaction so concurrent visits cannot overspend.
+    f["coins"] -= STAKE
+    other["coins"] -= STAKE
+    f["used"] += 1
+    f["battle"] = dict(target=move.target, plot=move.plot, id=crop_id, rival=rival,
+                       token=secrets.token_hex(12), end=now+6, stake=STAKE,
+                       odds=max(15, min(80, 50+diff*5)))
+    if move.target != NPC:
+        record(other, now, visitor(db, uid)+" "+kind)
+    save(db, move.target, other)
+    return "双方各暂扣 5 金币，胜者拿走 10 金币"
+
+
+def settle(db, uid, f, now, cheers=0):
+    b = f["battle"]
+    other = load(db, b["target"])
+    f["battle"] = None
+    stake = b.get("stake", 0)
+    if not other:
+        f["coins"] += stake
+        return "对方农场不存在，已退回金币"
+    timeout = now >= b["end"]+20
+    won = not timeout and secrets.randbelow(100) < b["odds"]+cheers
+    winner = f if won else other
+    winner["coins"] += 2*stake
+    result = f"对决获胜！+{stake} 金币" if won else f"对决失败，-{stake} 金币"
+    defense = f"你的灵宠防守失败，-{stake} 金币" if won else f"你的灵宠防守成功，+{stake} 金币"
+    if won and b["id"]:
+        p = other["plots"][b["plot"]]
+        if p and p.get("id")==b["id"] and not p.get("taken"):
+            p["taken"] = CROPS[p["crop"]][1]//4
+            f["coins"] += p["taken"]
+            result += f'，偷到{p["crop"]} +{p["taken"]} 金币'
+            defense += f'，{p["crop"]}被偷走价值 {p["taken"]} 金币的收成'
+        else:
+            result += "，原作物已被收走"
+    when = min(now, b["end"]+20)
+    if b["target"] != NPC:
+        record(other, when, visitor(db, uid)+" 与你对决，"+defense)
+    if timeout:
+        record(f, when, "对决超时，"+result)
+    save(db, b["target"], other)
+    return result
+
+
+def settle_timeouts(db, now):
+    # Process abandoned games before reading either participant's farm.
+    expired = db.execute("SELECT uid FROM farms WHERE json_extract(state,'$.battle.end')<=?", (now-20,)).fetchall()
+    for (uid,) in expired:
+        f = load(db, uid)
+        settle(db, uid, f, now)
+        save(db, uid, f)
 
 
 def play(db, uid, move, now):
@@ -200,6 +245,7 @@ def play(db, uid, move, now):
     db.execute("CREATE TABLE IF NOT EXISTS farms(uid INTEGER PRIMARY KEY,state TEXT NOT NULL)")
     require(db.execute("SELECT 1 FROM users WHERE id=?", (uid,)).fetchone(), "账号不存在")
     tend_grandpa(db, now)
+    settle_timeouts(db, now)
     f = load(db, uid)
     a = move.action
     day = int((now+28800)//DAY)
@@ -210,10 +256,12 @@ def play(db, uid, move, now):
         f = dict(dog=move.dog, first_meal=True, coins=100, birth=now, fed=now, xp=0, plots=[None]*len(LAND), day=day, used=0, battle=None)
     else:
         require(a != "adopt", "已领取过灵宠")
-    if f["day"] != day:
-        f.update(day=day, used=0)
-    if f["battle"] and now > f["battle"]["end"]+20:
+    if f["day"] != day or not f.get("duel_rules"):
+        f.update(day=day, used=0, duel_rules=True)
+    if f["battle"] and not f["battle"].get("stake"):
         f["battle"] = None
+    if a == "finish" and not f["battle"]:
+        a = "view"
     require(not f["battle"] or a in ("view", "finish"), "请先完成对决")
     p = f["plots"][move.plot]
     msg = ""
@@ -270,8 +318,22 @@ def play(db, uid, move, now):
             f["xp"] += growth(now-f["fed"])
         f["fed"] = now
         msg = "汪！吃饱啦"
-    elif a in ("steal", "finish"):
-        msg = raid(db, uid, f, move, now)
+    elif a in ("steal", "duel"):
+        msg = start_duel(db, uid, f, move, now)
+    elif a == "finish":
+        battle = f["battle"]
+        require(battle and move.token == battle["token"], "对决已结束")
+        require(now >= battle["end"], "对决尚未结束")
+        msg = settle(db, uid, f, now, move.cheers)
+    elif a == "visit":
+        require(move.target != uid, "不能拜访自己")
+        other = load(db, move.target)
+        require(other, "农场不存在")
+        if move.target != NPC:
+            record(other, now, visitor(db, uid)+" 来访")
+            save(db, move.target, other)
+    elif a == "read":
+        f["events"] = [e for e in f.get("events", []) if e["id"] > move.seen]
     else:
         require(a in ("view", "adopt", "switch", "open"), "未知操作")
     save(db, uid, f)

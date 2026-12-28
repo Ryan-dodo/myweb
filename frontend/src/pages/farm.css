@@ -63,3 +63,9 @@
 .ff-picks button[aria-pressed=true]{border-color:#377f56;background:#d3edb7}
 .ff-picks svg{display:block;width:100%}
 .ff-select p{margin:6px 0}
+.ff-duel{margin:0;border-radius:0}
+.ff-duel .ff-row button{background:#ac4826;color:white;padding:7px 16px}
+.ff-duel button:disabled{opacity:.5}
+.ff-events>div{max-height:50dvh;overflow:auto;text-align:left;margin:14px 0}
+.ff-events article{border-bottom:1px solid #dfd9c5;padding:10px 0;overflow-wrap:anywhere}
+.ff-events time{color:#68775b;font-size:12px}
