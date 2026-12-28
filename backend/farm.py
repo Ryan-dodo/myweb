@@ -86,7 +86,8 @@ def upgrade(f):
 
 
 def pet(f, now):
-    age = max(0, now-f["fed"])
+    waiting = f.get("first_meal", False)
+    age = 0 if waiting else max(0, now-f["fed"])
     xp = f["xp"] + growth(age)
     total = lifespan(f["birth"])
     # Ease players into the first levels, with an exact calendar anniversary cap.
@@ -96,7 +97,7 @@ def pet(f, now):
     progress = 1-remaining/(marks[level]-marks[level-1]) if level < 100 else 1
     return dict(dog=f.get("dog", 0), level=level, progress=round(progress*100, 2), remaining=remaining,
                 stage="幼年" if level < 5 else "青年" if level < 13 else "成年",
-                speed=100 if age < DAY else 30 if age < 3*DAY else 0)
+                waiting=waiting, speed=0 if waiting else 100 if age < DAY else 30 if age < 3*DAY else 0)
 
 
 def save(db, uid, f):
@@ -169,7 +170,7 @@ def play(db, uid, move, now):
         if a == "view":
             return {"me": None, "now": now}
         require(a == "adopt", "请先领取灵宠")
-        f = dict(dog=move.dog, coins=100, birth=now, fed=now, xp=0, plots=[None]*len(LAND), day=day, used=0, battle=None)
+        f = dict(dog=move.dog, first_meal=True, coins=100, birth=now, fed=now, xp=0, plots=[None]*len(LAND), day=day, used=0, battle=None)
     else:
         require(a != "adopt", "已领取过灵宠")
     if f["day"] != day:
@@ -189,7 +190,8 @@ def play(db, uid, move, now):
         start = total*idx*idx/9801
         end = total*(idx+1)*(idx+1)/9801
         target = start + min(.9999, fraction)*(end-start)
-        f["xp"] = target-growth(now-f["fed"])+.000001
+        if not old["waiting"]:
+            f["xp"] = target-growth(now-f["fed"])+.000001
         f["dog"] = move.dog
         msg = f'灵宠已更换，当前等级为 {idx+1} 级'
     elif a in ("open", "open_sow"):
@@ -220,10 +222,15 @@ def play(db, uid, move, now):
         f["plots"][move.plot] = {}
         msg = f"收获成功 +{value} 金币"
     elif a == "feed":
-        require(now-f["fed"] >= 3600, "刚吃饱，稍后再喂")
+        first = f.get("first_meal", False)
+        require(first or now-f["fed"] >= 3600, "刚吃饱，稍后再喂")
         require(f["coins"] >= 25 or any(f["plots"]), "请留足开垦和种菜的金币")
         spend(f, 10)
-        f["xp"] += growth(now-f["fed"])
+        if first:
+            f["first_meal"] = False
+            f["birth"] = now
+        else:
+            f["xp"] += growth(now-f["fed"])
         f["fed"] = now
         msg = "汪！吃饱啦"
     elif a in ("steal", "finish"):

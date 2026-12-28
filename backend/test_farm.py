@@ -26,6 +26,7 @@ class FarmTest(unittest.TestCase):
     def test_growth(self):
         self.assertAlmostEqual(growth(2*DAY), DAY*1.3)
         self.assertEqual(growth(3*DAY), growth(5*DAY))
+        self.act(1,"feed")
         self.now += 4*DAY
         self.assertEqual(self.act(1,"view")["me"]["pet"]["speed"], 0)
         self.assertEqual(self.act(1,"feed")["me"]["pet"]["speed"], 100)
@@ -76,6 +77,7 @@ class FarmTest(unittest.TestCase):
             self.act(1, "open", plot=2)
 
     def test_pet_change(self):
+        self.act(1,"feed")
         for level in (1, 2, 3, 4, 5, 6, 7, 18, 100):
             with self.db:
                 f = load(self.db, 1)
@@ -132,3 +134,28 @@ class FarmTest(unittest.TestCase):
         f=load(self.db,1)
         self.assertEqual(f["coins"],50)
         self.assertIsNone(f["plots"][1])
+
+    def test_first_meal(self):
+        self.now += 4*DAY
+        before = self.act(1,"switch",dog=1)["me"]
+        self.assertTrue(before["pet"]["waiting"])
+        self.assertEqual(before["pet"]["progress"],0)
+        after = self.act(1,"feed")["me"]
+        self.assertEqual(after["coins"],90)
+        self.assertEqual(after["pet"]["progress"],0)
+        self.assertEqual(after["pet"]["speed"],100)
+        with self.assertRaises(HTTPException):
+            self.act(1,"feed")
+        self.now += 3600
+        self.assertGreater(self.act(1,"view")["me"]["pet"]["progress"],0)
+
+    def test_existing_pet(self):
+        with self.db:
+            f = load(self.db,1)
+            del f["first_meal"]
+            save(self.db,1,f)
+        self.now += 3600
+        me = self.act(1,"view")["me"]
+        self.assertFalse(me["pet"]["waiting"])
+        self.assertGreater(me["pet"]["progress"],0)
+        self.assertEqual(me["coins"],100)

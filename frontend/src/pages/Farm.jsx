@@ -115,10 +115,10 @@ export default function Farm(){
         <h2>{pet?pet.stage+" · Lv."+pet.level:"领养第一只灵宠"}</h2>
         {pet?<><progress value={pet.progress} max="100"/>
         <div>{pet.level===100?"已满级":pet.remaining==null?"":"升级还需 "+duration(pet.remaining)+" 成长"}</div>
-        <div>{pet.speed===100?"饱腹 · 正常成长":pet.speed?"饥饿 · 30% 成长":"饥饿 · 已暂停成长"}</div>
+        <div>{pet.waiting?"等待首次喂食 · 尚未成长":pet.speed===100?"饱腹 · 正常成长":pet.speed?"饥饿 · 30% 成长":"饥饿 · 已暂停成长"}</div>
         {visit?<button onClick={()=>view()}>回我的农场</button>:
-        <button disabled={busy||now-me.fed<3600} onClick={()=>run("feed")}>
-          {now-me.fed<3600?"刚吃饱啦":"买饲料并喂食 · 10 金"}</button>}</>:
+        <button disabled={busy||(!pet.waiting&&now-me.fed<3600)} onClick={()=>run("feed")}>
+          {pet.waiting?"首次喂食 · 10 金":now-me.fed<3600?"刚吃饱啦":"买饲料并喂食 · 10 金"}</button>}</>:
         data?.login?<Link to="/">登录后领取 →</Link>:<button disabled={busy||!data} onClick={()=>run("adopt",{dog:pick})}>{data?"领取小狗和 100 金币":"正在进村…"}</button>}
       </div>
     </section>
@@ -175,7 +175,7 @@ export default function Farm(){
       </section>
     </>}
     <details className="ff-card"><summary>农场手册</summary>
-      <p>任何等级都可以更换灵宠，换犬扣 5 级，最低保留 1 级。最高 100 级，持续正常喂养最快在领养十周年满级。前期升级快，等级越高用时越长。5 级进入青年，13 级成年。每次喂食后 24 小时正常成长，随后减至 30%，满三天停止。离线也会成长。</p>
+      <p>新领养的小狗需要手动喂食一次才开始成长。任何等级都可以更换灵宠，换犬扣 5 级，最低保留 1 级。最高 100 级，持续正常喂养最快在首次喂食十周年满级。前期升级快，等级越高用时越长。5 级进入青年，13 级成年。每次喂食后 24 小时正常成长，随后减至 30%，满三天停止。离线也会成长。</p>
       <p>每天北京时间零点恢复 5 次偷菜机会。被发现后有 6 秒加油，每点一次胜率增加 1 个百分点，最多加 15。等级越高越占优势，失败不能再偷这茬。每茬最多被偷成功一次。</p>
       {data?.crops&&Object.entries(data.crops).map(([name,[cost,value]])=><p key={name}>{icon(name)} {name} 种子 {cost} 金 · 售价 {value} 金</p>)}
     </details>
