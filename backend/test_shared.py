@@ -77,3 +77,46 @@ class SharedTests(unittest.TestCase):
         self.assertEqual(json.loads(board.read(1).body)[0][1]["color"],"#ffffff")
         with self.assertRaises(ValidationError):
             board.Stroke(key="a"*32,color="#000000",width=10,points=[[1025,900]])
+
+    def test_snapshot_interleaved_and_retry(self):
+        board.initialize()
+        red = board.Stroke(key="1"*32,color="#ff0000",width=10,points=[[10,10],[100,100]])
+        white = board.Stroke(key="2"*32,color="#ffffff",width=20,points=[[50,50]])
+        board.draw(self.req,red)
+        paint = board.board_image.paint
+
+        def interleave(raw, stroke):
+            board.draw(self.req,white)
+            paint(raw,stroke)
+
+        with patch.object(board.board_image,"paint",interleave):
+            board.compact()
+        self.assertEqual(board.read(0).headers["X-Board-Sequence"],"1")
+        self.assertEqual(json.loads(board.read(1).body)[0][0],2)
+        self.assertEqual(board.draw(self.req,red)["id"],1)
+        board.compact()
+        self.assertTrue(board.read(0).body.startswith(b"\x89PNG"))
+        self.assertEqual(json.loads(board.read(2).body),[])
+        with closing(sqlite3.connect(board.DB)) as db:
+            pixels, = db.execute("SELECT pixels FROM snapshot").fetchone()
+            raw = board.board_image.canvas(pixels)
+            for xy, color in ((20,b"\xff\x00\x00"),(50,b"\xff\xff\xff")):
+                pos = xy*board.board_image.STRIDE+1+3*xy
+                self.assertEqual(raw[pos:pos+3],color)
+            db.execute("UPDATE receipts SET expires=0")
+            db.commit()
+            board.compact()
+            self.assertEqual(db.execute("SELECT count(*) FROM receipts").fetchone()[0],0)
+        green = board.Stroke(key="3"*32,color="#00ff00",width=12,points=[[50,50]])
+        self.assertEqual(board.draw(self.req,green)["id"],3)
+
+    def test_snapshot_rollback(self):
+        board.initialize()
+        board.draw(self.req,board.Stroke(key="4"*32,color="#ff0000",width=10,points=[[50,50]]))
+        with closing(sqlite3.connect(board.DB)) as db:
+            db.execute("""CREATE TRIGGER fail_delete BEFORE DELETE ON strokes
+                          BEGIN SELECT RAISE(ABORT,'test'); END""")
+        original = board.read(0).body
+        with self.assertRaises(sqlite3.IntegrityError):
+            board.compact()
+        self.assertEqual(board.read(0).body, original)

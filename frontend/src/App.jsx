@@ -7,7 +7,8 @@ import Screws from "./pages/Screws";
 import ComingSoon from "./pages/ComingSoon";
 import Dice from "./pages/Dice";
 import Files from "./pages/Files";
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { useEffect } from "react";
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import LoginPage from './pages/LoginPage';
 import LoginedPage from './pages/LoginedPage';
 import OurPage from './pages/OurPage';
@@ -17,9 +18,27 @@ import AI from "@/pages/ai.jsx";
 // ✅ 正确路径：App.jsx 在 src/ 下，components 也在 src/ 下
 
 
+const titles = {
+  "/logined":"个人中心", "/ourpage":"聊天室", "/guide":"导航中心",
+  "/updates":"更新日志", "/activity":"网站动态", "/todo":"任务管理",
+  "/setting":"系统设置", "/page-b":"个人首页", "/page-c":"个人首页",
+  "/dice":"摇骰子", "/screws":"拆螺丝", "/farm":"灵宠农场", "/board":"自由画板",
+  "/files":"文件中心", "/ai":"AI 助手", "/photography":"摄影作品",
+};
+
+function PageTitle() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const title = titles[pathname.toLowerCase().replace(/\/+$/, "")];
+    document.title = title ? title + " · Sini & Ryan" : "Sini & Ryan";
+  }, [pathname]);
+  return null;
+}
+
 function App() {
   return (
     <BrowserRouter>
+      <PageTitle/>
       <VisitTracker/>
       <Routes>
         <Route path="/" element={<LoginPage />} />

@@ -23,7 +23,6 @@ from database import (
     create_user,
     get_user_by_id,
     get_user_by_username,
-    get_all_users,
     verify_login,
     update_invite_code,
     update_password,
@@ -45,10 +44,14 @@ async def lifespan(app):
     activity.cleanup()
     board.initialize()
     task = asyncio.create_task(activity.sweep())
+    snapshots = asyncio.create_task(board.maintain())
     try:
         yield
     finally:
+        snapshots.cancel()
         task.cancel()
+        with suppress(asyncio.CancelledError):
+            await snapshots
         with suppress(asyncio.CancelledError):
             await task
 
@@ -134,28 +137,18 @@ def register(data: dict):
 
 
 @app.get("/api/users")
-def api_get_all_users():
-    """
-    获取所有用户列表
-    """
-    users = get_all_users()
+def api_get_all_users(request: Request, response: Response):
+    uid, admin = identity(request)
+    if not uid:
+        raise HTTPException(401, "请先登录")
+    if not admin:
+        raise HTTPException(403, "仅管理员可查看用户列表")
+    response.headers["Cache-Control"] = "private, no-store"
+    with SessionLocal() as session:
+        users = [{"id": uid, "username": name}
+                 for uid, name in session.query(User.id, User.username).all()]
+    return {"success": True, "data": users, "total": len(users)}
 
-    # 将数据库对象转换为字典列表，以便 FastAPI 能自动将其转换为 JSON
-    user_list = [
-        {
-            "id": user.id,
-            "username": user.username,
-            "invite_code": user.invite_code,
-            "created_at": user.created_at
-        }
-        for user in users
-    ]
-
-    return {
-        "success": True,
-        "data": user_list,
-        "total": len(user_list)
-    }
 
 @app.post("/api/login")
 def login(data: dict, response: Response):

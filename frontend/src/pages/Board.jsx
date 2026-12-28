@@ -30,6 +30,8 @@ function connect(canvas,status){
   let queue=[],current=null,pointer=null,seq=0,closed=false,reading=false,sending=false;
   let failed=false,offline=false,ready=false,retry,again=false;
   try { queue=JSON.parse(sessionStorage.getItem(storageKey)||"[]"); } catch { queue=[]; }
+  // A reload may have interrupted an acknowledgement. The server deduplicates retries.
+  for(const stroke of queue) delete stroke.sent;
   function persist(){
     try { sessionStorage.setItem(storageKey,JSON.stringify(queue)); } catch { /* in-memory retries */ }
   }
@@ -51,6 +53,26 @@ function connect(canvas,status){
         again=false;
         const res=await fetch("/api/board?after="+seq,{cache:"no-store",signal:timeout()});
         if(!res.ok)throw Error();
+        const snapshot=Number(res.headers.get("X-Board-Sequence"));
+        if(snapshot>seq){
+          const url=URL.createObjectURL(await res.blob());
+          try{
+            const image=new Image();
+            await new Promise((resolve,reject)=>{
+              image.onload=resolve;
+              image.onerror=reject;
+              image.src=url;
+            });
+            if(closed)return;
+            saved.drawImage(image,0,0);
+            seq=snapshot;
+            queue=queue.filter(q=>!q.sent||q.sent>seq);
+            persist();
+            redraw();
+          }finally{URL.revokeObjectURL(url)}
+          again=true;
+          continue;
+        }
         const rows=await res.json();
         if(closed)return;
         for(const [id,s] of rows){
@@ -81,7 +103,14 @@ function connect(canvas,status){
         const res=await fetch("/api/board",{method:"POST",headers:{"Content-Type":"application/json"},
           body:JSON.stringify(s),keepalive:true,signal:timeout()});
         if(!res.ok)throw Error();
-        s.sent=true;
+        const {id}=await res.json();
+        if(closed)return;
+        s.sent=id;
+        if(id<=seq){
+          queue=queue.filter(q=>q.key!==s.key);
+          persist();
+          redraw();
+        }
         failed=false;
         void pull();
       }
