@@ -47,24 +47,34 @@ export default function Farm(){
   const [pick,select]=useState(0),[changing,change]=useState(false);
   const [data,setData]=useState(null), [note,notify]=useState(""), [busy,setBusy]=useState(false);
   const [now,setNow]=useState(0),[seed,choose]=useState("萝卜"),[cheers,cheer]=useState(0);
+  const [armed,arm]=useState(false);
+  const refreshRequest=useRef(null);
   const lock=useRef(false), offset=useRef(0);
   const visit=data?.visit, me=data?.me, fight=me?.battle;
   const run=useCallback(async(action="view",args={})=>{
     if(lock.current)return;
-    lock.current=true;
-    setBusy(true);
+    refreshRequest.current?.abort();
+    const background=action==="refresh";
+    const controller=new AbortController();
+    refreshRequest.current=background?controller:null;
+    if(!background){
+      lock.current=true;
+      setBusy(true);
+    }
     try{
       const res=await fetch("/api/farm",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action,...args}),signal:AbortSignal.timeout(12000)});
+        body:JSON.stringify({action:background?"view":action,...args}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(12000)])});
       if(res.status===401){setData({login:true});return;}
       const d=await res.json();
+      if(controller.signal.aborted)return;
       if(!res.ok)throw Error(typeof d.detail==="string"?d.detail:"请刷新农场");
       offset.current=d.now-Date.now()/1000;
       setNow(d.now);setData(d);notify(d.message||"");
+      if(!background)arm(false);
       if(action==="switch")change(false);
       if(action==="steal")cheer(0);
-    }catch(e){notify(e instanceof SyntaxError?"农场暂时不可用":e.message);}
-    finally{setBusy(false);lock.current=false;}
+    }catch(e){if(!controller.signal.aborted)notify(e instanceof SyntaxError?"农场暂时不可用":e.message);}
+    finally{if(!background){setBusy(false);lock.current=false;}}
   },[]);
   useEffect(()=>{
     const first=setTimeout(()=>run(),0);
@@ -79,7 +89,7 @@ export default function Farm(){
   },[fight,cheers,run]);
   useEffect(()=>{
     if(!me||fight)return;
-    const refresh=()=>{if(!document.hidden)run("view",{target:visit?.id});};
+    const refresh=()=>{if(!document.hidden)run("refresh",{target:visit?.id});};
     const timer=setInterval(refresh,60000);
     document.addEventListener("visibilitychange",refresh);
     return ()=>{
@@ -131,10 +141,19 @@ export default function Farm(){
       <div className="ff-pasture">
         <div className="ff-grid">{(visit||me).plots.map((p,i)=>{
           const name=p?.crop, mature=p?.ready&&now>=p.ready;
-          const action=!p?"open":!name?"plant":!p.ready?"water":mature?"sell":null;
-          const text=!p?i===next?"开垦 · "+(data.prices?.[opened]??10)+" 金":"第 "+(i+1)+" 块":!name?"种"+seed:!p.ready?"浇水":mature?"卖出 +"+(data.crops[name][1]-(p.taken||0)):duration(p.ready-now);
+          const sow=armed&&!visit;
+          const cost=data.crops[seed][0];
+          const action=sow?(!p?"open_sow":name?"replace":"sow"):!p?"open":!name?"sow":!p.ready?"water":mature?"sell":null;
+          const text=sow&&(p||i===next)?(!p?"开垦并种 · "+((data.prices?.[opened]??10)+cost)+" 金":name?"换种"+seed:"种"+seed):!p?i===next?"开垦 · "+(data.prices?.[opened]??10)+" 金":"第 "+(i+1)+" 块":!name?"种"+seed:!p.ready?"浇水":mature?"卖出 +"+(data.crops[name][1]-(p.taken||0)):name+" "+duration(p.ready-now);
           return <button key={i} className={(!p?i===next&&!visit?"wild next ":"wild ":"")+(mature?"ripe":"")} disabled={busy||(visit?!p?.can:!action||(!p&&i!==next))}
-            onClick={()=>visit?run("steal",{plot:i,target:visit.id}):run(action,{plot:i,crop:seed})}>
+            onClick={()=>{
+              if(visit)return run("steal",{plot:i,target:visit.id});
+              if(action==="replace"&&!window.confirm("确认覆盖第 "+(i+1)+" 块地的"+name+"？原作物和收成将丢失，消耗 "+cost+" 金币改种"+seed+"并浇水。")){
+                arm(false);
+                return;
+              }
+              run(action,{plot:i,crop:seed,previous:p?.id});
+            }}>
             <span>{!p?i===next&&!visit?"⛏️":"🌿":!name?"🌰":mature?icon(name):!p.ready?"💧":"🌱"}</span>
             <b>{visit?(p?.can?"偷"+name:mature?"不可偷":name||"空地"):text}</b>
             {p?.taken>0&&<small>被偷走 {p.taken} 金</small>}
@@ -145,8 +164,9 @@ export default function Farm(){
         <div className="ff-row"><h3>{visit?"邻居的菜地":"种子铺 · 已垦 "+opened+"/"+plots.length}</h3>
           <button onClick={()=>view(visit?.id)}>↻ 刷新</button></div>
         {!visit&&<div className="ff-shop">{Object.entries(data.crops).map(([name,[cost,,time]])=>
-          <button key={name} aria-pressed={seed===name} onClick={()=>choose(name)}>{icon(name)} {name}<br/><small>{cost} 金 · {duration(time).replace("分0秒","分").replace("时0分","时")}</small></button>)}</div>}
-        <p>{visit?"每茬只能尝试一次，得手可拿走约 ¼ 收益。":"从镐头处依次开垦，选种后点田地播种，再浇水。"}</p>
+          <button key={name} disabled={busy} aria-pressed={armed&&seed===name} onClick={()=>{choose(name);arm(true);}}>{icon(name)} {name}<br/><small>{cost} 金 · {duration(time).replace("分0秒","分").replace("时0分","时")}</small></button>)}</div>}
+        {armed&&!visit&&<button onClick={()=>arm(false)}>取消选种</button>}
+        <p>{visit?"每茬只能尝试一次，得手可拿走约 ¼ 收益。":"选种后点地即可播种并浇水。荒地含开垦费，已有作物需确认覆盖。"}</p>
       </section>
       <section className="ff-card"><div className="ff-row"><h3>邻居农场</h3><small>今日偷菜 {me.used} / {data.limit}</small></div>
         {!data.neighbors.length&&<p>暂时没有邻居，等朋友领取灵宠后就能来串门了。</p>}

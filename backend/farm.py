@@ -55,6 +55,7 @@ class Move(BaseModel):
     plot: int = Field(0, ge=0, le=len(LAND)-1)
     dog: int = Field(0, ge=0, le=4, strict=True)
     crop: str = ""
+    previous: str = ""
     token: str = ""
     cheers: int = Field(0, ge=0, le=15)
 
@@ -191,14 +192,24 @@ def play(db, uid, move, now):
         f["xp"] = target-growth(now-f["fed"])+.000001
         f["dog"] = move.dog
         msg = f'灵宠已更换，当前等级为 {idx+1} 级'
-    elif a == "open":
+    elif a in ("open", "open_sow"):
         require(p is None, "已经开垦")
         require(move.plot == f["plots"].index(None), "请从相邻的下一块地开始开垦")
         cost = LAND[len(LAND)-f["plots"].count(None)]
         require(f["coins"] >= cost + min(c[0] for c in CROPS.values()) or any(f["plots"]),
                 "请留足购买种子的金币")
         spend(f, cost)
-        f["plots"][move.plot] = {}
+        p = f["plots"][move.plot] = {}
+    if a in ("sow", "open_sow", "replace"):
+        require(move.crop in CROPS, "请选择有效种子")
+        if a == "replace":
+            require(p and p["id"] == move.previous, "原作物已变化，请刷新后再试")
+        else:
+            require(p == {}, "请确认当前地块为空地")
+        price, _, seconds, _ = CROPS[move.crop]
+        spend(f, price)
+        f["plots"][move.plot] = dict(crop=move.crop, id=secrets.token_hex(8),
+                                     attempts=[], ready=now+seconds)
     elif a == "plant":
         require(p == {} and move.crop in CROPS, "请先开垦空地")
         spend(f, CROPS[move.crop][0])
@@ -222,7 +233,7 @@ def play(db, uid, move, now):
     elif a in ("steal", "finish"):
         msg = raid(db, uid, f, move, now)
     else:
-        require(a in ("view", "adopt"), "未知操作")
+        require(a in ("view", "adopt", "switch", "open"), "未知操作")
     save(db, uid, f)
     neighbors = []
     visit = None
