@@ -26,6 +26,8 @@ CROPS = {
 
 
 SEASON = "opening-3"
+NPC = -1  # Farm-only identity, never a login or a session.
+NPC_NAME = "NPC老爷爷"
 
 
 def open_season(db):
@@ -40,6 +42,7 @@ def open_season(db):
 def initialize_farm():
     with closing(sqlite3.connect("myweb.db")) as db, db:
         open_season(db)
+        tend_grandpa(db, time.time())
 
 
 @router.get("/api/farm/season")
@@ -51,7 +54,7 @@ def season():
 
 class Move(BaseModel):
     action: str = "view"
-    target: int = Field(0, ge=0, le=2**53)
+    target: int = Field(0, ge=NPC, le=2**53)
     plot: int = Field(0, ge=0, le=len(LAND)-1)
     dog: int = Field(0, ge=0, le=4, strict=True)
     crop: str = ""
@@ -109,12 +112,45 @@ def load(db, uid):
     return upgrade(json.loads(row[0])) if row else None
 
 
+def tend_grandpa(db, now):
+    """Settle elapsed cycles in constant time, touching only the NPC farm."""
+    f = load(db, NPC)
+    if not f:
+        f = dict(coins=100, birth=now, fed=now, xp=0, dog=1, plots=[])
+        # Stagger the fields so some are harvestable even on the first visit.
+        for i, crop in enumerate(("萝卜", "番茄", "玉米")*2 + ("萝卜", "番茄", "南瓜")):
+            seconds = CROPS[crop][2]
+            ready = now + (0, seconds*.5, seconds)[i//3]
+            f["plots"].append(dict(crop=crop, ready=ready, attempts=[],
+                                   id=secrets.token_hex(8), hold=(i+2)*300))
+        save(db, NPC, f)
+        return
+    meals = max(0, int((now-f["fed"])//DAY))
+    f["xp"] += meals*DAY
+    f["fed"] += meals*DAY
+    f["coins"] -= meals*10
+    changed = bool(meals)
+    for p in f["plots"]:
+        price, value, seconds, _ = CROPS[p["crop"]]
+        harvest = p["ready"]+p["hold"]
+        if now < harvest:
+            continue
+        cycle = seconds+p["hold"]
+        rounds = 1+int((now-harvest)//cycle)
+        f["coins"] += rounds*(value-price)-p.pop("taken", 0)
+        p.update(ready=p["ready"]+rounds*cycle, attempts=[], id=secrets.token_hex(8))
+        changed = True
+    if changed:
+        save(db, NPC, f)
+
+
 def ripe(p, now):
     return p and 0 < p.get("ready", 0) <= now
 
 
 def eligible(p, uid, now):
-    return bool(ripe(p, now) and not p.get("taken") and uid not in p["attempts"])
+    return bool(ripe(p, now) and ("hold" not in p or now+30 < p["ready"]+p["hold"])
+                and not p.get("taken") and uid not in p["attempts"])
 
 
 def spend(f, price):
@@ -163,6 +199,7 @@ def play(db, uid, move, now):
     db.execute("BEGIN IMMEDIATE")
     db.execute("CREATE TABLE IF NOT EXISTS farms(uid INTEGER PRIMARY KEY,state TEXT NOT NULL)")
     require(db.execute("SELECT 1 FROM users WHERE id=?", (uid,)).fetchone(), "账号不存在")
+    tend_grandpa(db, now)
     f = load(db, uid)
     a = move.action
     day = int((now+28800)//DAY)
@@ -240,9 +277,13 @@ def play(db, uid, move, now):
     save(db, uid, f)
     neighbors = []
     visit = None
-    for key, name, raw in db.execute("SELECT uid,username,state FROM farms JOIN users ON users.id=uid WHERE uid!=?", (uid,)):
+    for key, name, raw in db.execute(
+        "SELECT uid, ?, state FROM farms WHERE uid=? UNION ALL "
+        "SELECT uid,username,state FROM farms JOIN users ON users.id=uid WHERE uid!=?",
+        (NPC_NAME, NPC, uid)
+    ):
         other = upgrade(json.loads(raw))
-        item = dict(id=key, name=name, pet=pet(other, now),
+        item = dict(id=key, name=name, npc=key == NPC, pet=pet(other, now),
                     available=any(eligible(q, uid, now) for q in other["plots"]))
         neighbors.append(item)
         if key == move.target:

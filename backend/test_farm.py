@@ -159,3 +159,31 @@ class FarmTest(unittest.TestCase):
         self.assertFalse(me["pet"]["waiting"])
         self.assertGreater(me["pet"]["progress"],0)
         self.assertEqual(me["coins"],100)
+
+    @patch("farm.secrets.randbelow", return_value=90)
+    def test_grandpa_harvest(self, _):
+        from farm import NPC
+        self.plant(0)
+        neighbor = load(self.db,2)
+        visit = self.act(1,"view",target=NPC)["visit"]
+        self.assertEqual(visit["name"],"NPC老爷爷")
+        self.assertTrue(visit["plots"][0]["can"])
+        self.assertEqual(self.act(1,"steal",target=NPC)["me"]["coins"],103)
+        with self.assertRaises(HTTPException):
+            self.act(2,"steal",target=NPC)
+        self.now += 601
+        self.assertFalse(self.act(1,"view",target=NPC)["visit"]["plots"][0]["can"])
+        self.now += 60
+        self.assertTrue(self.act(1,"view",target=NPC)["visit"]["plots"][0]["can"])
+        self.now += DAY*30
+        pet = self.act(1,"view",target=NPC)["visit"]["pet"]
+        self.assertEqual(pet["speed"],100)
+        self.assertGreater(pet["level"],1)
+        self.assertEqual(load(self.db,2),neighbor)
+
+    @patch("farm.secrets.randbelow", return_value=0)
+    def test_grandpa_defends(self, _):
+        from farm import NPC
+        battle = self.act(1,"steal",target=NPC)["me"]["battle"]
+        self.now += 7
+        self.assertEqual(self.act(1,"finish",token=battle["token"])["me"]["coins"],103)

@@ -166,12 +166,13 @@ export default function Farm(){
         {!visit&&<div className="ff-shop">{Object.entries(data.crops).map(([name,[cost,,time]])=>
           <button key={name} disabled={busy} aria-pressed={armed&&seed===name} onClick={()=>{choose(name);arm(true);}}>{icon(name)} {name}<br/><small>{cost} 金 · {duration(time).replace("分0秒","分").replace("时0分","时")}</small></button>)}</div>}
         {armed&&!visit&&<button onClick={()=>arm(false)}>取消选种</button>}
+        {visit?.npc&&<p>老爷爷每天喂边牧，轮流收菜补种。他只守自己的田，不去别人家偷菜。</p>}
         <p>{visit?"每茬只能尝试一次，得手可拿走约 ¼ 收益。":"选种后点地播种，再点「浇水」开始生长。荒地含开垦费，已有作物需确认覆盖。"}</p>
       </section>
       <section className="ff-card"><div className="ff-row"><h3>邻居农场</h3><small>今日偷菜 {me.used} / {data.limit}</small></div>
         {!data.neighbors.length&&<p>暂时没有邻居，等朋友领取灵宠后就能来串门了。</p>}
         {data.neighbors.map(n=><button className="ff-neighbor" key={n.id} onClick={()=>{view(n.id);document.querySelector(".ff").scrollTop=0;}}>
-          <span>🐾 {n.name} · Lv.{n.pet.level}</span><b>{n.available?"可以偷菜":"去看看"} ›</b></button>)}
+          <span>{n.npc?"👴":"🐾"} {n.name} · Lv.{n.pet.level}</span><b>{n.available?"可以偷菜":"去看看"} ›</b></button>)}
       </section>
     </>}
     <details className="ff-card"><summary>农场手册</summary>
