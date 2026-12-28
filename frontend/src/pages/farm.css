@@ -11,10 +11,6 @@
 .ff button:active{transform:translateY(2px)}
 .ff button:disabled{cursor:default}
 .ff-sky{position:relative;overflow:hidden;isolation:isolate;background:linear-gradient(#8bd8ee,#fff7d5 70%,#b4d65d 70%);border-radius:26px;height:222px;color:#214934}
-.ff-sun,.ff-hill,.ff-fence,.ff-sky .ff-dog{position:absolute;z-index:-1}
-.ff-sun{top:20px;left:9%;width:54px;height:54px;background:#ffed9a;border-radius:50%;box-shadow:0 0 0 10px #fff7b744}
-.ff-hill{background:#80b95e;width:110%;height:77%;left:-47%;bottom:-30%;border-radius:50%;box-shadow:260px -30px #6baf7a}
-.ff-fence{bottom:48px;height:48px;width:100%;background:linear-gradient(transparent 20%,#ffeab9 20% 40%,transparent 40% 65%,#ffeab9 65% 84%,transparent 84%),repeating-linear-gradient(90deg,transparent 0 28px,#ffeab9 28px 39px)}
 .ff-sky .ff-dog{width:40%;max-height:172px;left:1%;bottom:13px}
 .ff-info{position:absolute;right:4%;width:54%;top:50%;transform:translateY(-50%);background:#fffdf0ed;border:2px solid white;border-radius:20px;padding:15px 8px;text-align:center;font-size:13px}
 .ff-info small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -44,3 +40,19 @@
 .ff-shade section{text-align:center;width:min(92vw,400px);padding:24px}
 .ff-shade svg{width:40%}
 .ff-shade button{width:100%;font-size:18px;padding:15px;user-select:none}
+.ff-sky{width:100%;background:#91c95d url(./valley.svg) top center/100% auto no-repeat;height:auto;aspect-ratio:1.35;border-radius:24px 24px 0 0}
+.ff-sky .ff-dog{position:absolute;width:33%;bottom:1%;left:4%}
+.ff-info{top:auto;transform:none;bottom:3%;width:56%;right:3%;padding:7px 3px;background:#fff9eaf7;border:2px solid #895537;box-shadow:0 3px #6143274a;font-size:12px}
+.ff-info h2{margin:0}
+.ff-info button,.ff-info a{margin-top:5px;padding:6px 9px}
+.ff-pasture{background:linear-gradient(#91c95d,#69a34b);padding:8px 5% 20px;border-radius:0 0 22px 22px}
+.ff-grid{gap:0;overflow:hidden;margin:0;border:5px solid #c39252;outline:2px solid #745031;border-radius:14px;box-shadow:0 6px #835832;transform:perspective(950px) rotateX(12deg)}
+.ff-grid button{border-radius:0;box-shadow:none;min-height:72px;padding:3px 0;border:1px dashed #fff5b885}
+.ff-grid .wild{background:radial-gradient(#acd25a 1px,transparent 2px) 0 0/21px 26px,#73ae47;box-shadow:none}
+.ff-grid .wild:nth-child(even){background-color:#80b946}
+.ff-grid .wild.next{background:#a7c94d;box-shadow:inset 0 0 0 3px #fff29b}
+.ff-grid .wild.next b{color:#513813;background:#ffe396}
+.ff-grid .wild:not(.next) b{background:none;color:#edf7cb}
+.ff-grid span{font-size:26px}
+.ff-shop{grid-template-columns:repeat(auto-fit,minmax(68px,1fr))}
+@media(max-width:420px){.ff-sky{min-height:281px}.ff-info{width:54%}.ff-sky .ff-dog{width:38%}}

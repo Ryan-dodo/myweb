@@ -2,7 +2,7 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
-from farm import DAY, HTTPException, Move, growth, play
+from farm import DAY, HTTPException, Move, growth, play, pet, lifespan, load, save
 
 
 class FarmTest(unittest.TestCase):
@@ -42,10 +42,14 @@ class FarmTest(unittest.TestCase):
             self.assertEqual(result["me"]["coins"],100+i*3)
             with self.assertRaises(HTTPException):
                 self.act(1,"steal",target=2,plot=i)
-        self.assertEqual(self.act(2,"sell",plot=1)["me"]["coins"],82)
+        self.assertEqual(self.act(2,"sell",plot=1)["me"]["coins"],62)
 
     @patch("farm.secrets.randbelow", return_value=90)
     def test_limit(self, _):
+        with self.db:
+            owner = load(self.db, 2)
+            owner["coins"] = 5000
+            save(self.db, 2, owner)
         for i in range(6):
             self.plant(i)
         self.now += 60
@@ -55,3 +59,18 @@ class FarmTest(unittest.TestCase):
             self.act(1,"steal",target=2,plot=5)
         self.now = DAY-28800
         self.assertEqual(self.act(1,"steal",target=2,plot=5)["me"]["used"],1)
+
+    def test_anniversary(self):
+        f = load(self.db, 1)
+        total = lifespan(self.now)
+        for seconds, expected in [(0,1),(total-1,99),(total,100),(total*2,100)]:
+            f.update(fed=self.now+seconds, xp=seconds)
+            self.assertEqual(pet(f, f["fed"])["level"], expected)
+
+    def test_land(self):
+        with self.assertRaises(HTTPException):
+            self.act(1, "open", plot=1)
+        self.assertEqual(self.act(1, "open")["me"]["coins"], 90)
+        self.assertEqual(self.act(1, "open", plot=1)["me"]["coins"], 60)
+        with self.assertRaises(HTTPException):
+            self.act(1, "open", plot=2)

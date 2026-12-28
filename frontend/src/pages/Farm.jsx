@@ -2,9 +2,10 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
 import "./farm.css";
 
-const icons={"萝卜":"🥕","番茄":"🍅","玉米":"🌽","南瓜":"🎃"};
+
 function duration(t){
   const s=Math.max(0,Math.ceil(t));
+  if(s>=86400)return Math.floor(s/86400)+"天"+Math.floor(s%86400/3600)+"时";
   return s>=3600 ? Math.floor(s/3600)+"时"+Math.floor(s%3600/60)+"分" :
     s>=60 ? Math.floor(s/60)+"分"+s%60+"秒" : s+"秒";
 }
@@ -79,17 +80,22 @@ export default function Farm(){
   },[me,visit,fight,run]);
   const pet=visit?.pet||me?.pet;
   const view=(target=0)=>run("view",{target});
+  const plots=(visit||me)?.plots||[];
+  const next=plots.indexOf(null);
+  const opened=plots.filter(p=>p!==null).length;
+  const icon=name=>data.crops[name]?.[3]||"🌿";
   return <main className="ff"><div className="ff-wrap">
     <header><Link to="/guide">‹ 导航</Link><strong>灵宠农场</strong>
       {me?<b>🪙 {me.coins}</b>:<span>🌾</span>}</header>
     {note&&<div role="status" className="ff-note">{note} <button onClick={()=>view(visit?.id)}>刷新</button></div>}
     <section className="ff-sky">
-      <div className="ff-sun"/><div className="ff-hill"/><div className="ff-fence"/>
+
       <Dog stage={pet?.stage}/>
       <div className="ff-info">
         <small>{visit?visit.name+" 的农场":me?"我的农场":"欢迎来到风铃谷"}</small>
         <h2>{pet?pet.stage+" · Lv."+pet.level:"领养第一只灵宠"}</h2>
         {pet?<><progress value={pet.progress} max="100"/>
+        <div>{pet.level===100?"已满级":pet.remaining==null?"":"升级还需 "+duration(pet.remaining)+" 成长"}</div>
         <div>{pet.speed===100?"饱腹 · 正常成长":pet.speed?"饥饿 · 30% 成长":"饥饿 · 已暂停成长"}</div>
         {visit?<button onClick={()=>view()}>回我的农场</button>:
         <button disabled={busy||now-me.fed<3600} onClick={()=>run("feed")}>
@@ -98,23 +104,25 @@ export default function Farm(){
       </div>
     </section>
     {me&&<>
-      <section className="ff-card">
-        <div className="ff-row"><h3>{visit?"邻居的菜地":"我的菜地"}</h3>
-          <button onClick={()=>view(visit?.id)}>↻ 刷新</button></div>
-        {!visit&&<div className="ff-shop">{Object.entries(data.crops).map(([name,[cost,,time]])=>
-          <button key={name} aria-pressed={seed===name} onClick={()=>choose(name)}>{icons[name]} {name}<br/><small>{cost} 金 · {duration(time).replace("分0秒","分").replace("时0分","时")}</small></button>)}</div>}
-        <p>{visit?"每茬只能尝试一次，得手可拿走约 ¼ 收益。":"选好种子后点空地购买并种植。浇水后开始生长。"}</p>
+      <div className="ff-pasture">
         <div className="ff-grid">{(visit||me).plots.map((p,i)=>{
           const name=p?.crop, mature=p?.ready&&now>=p.ready;
           const action=!p?"open":!name?"plant":!p.ready?"water":mature?"sell":null;
-          const text=!p?"开垦 · 10 金":!name?"种"+seed:!p.ready?"浇水":mature?"卖出 +"+(data.crops[name][1]-(p.taken||0)):duration(p.ready-now);
-          return <button key={i} className={(!p?"wild ":"")+(mature?"ripe":"")} disabled={busy||(visit?!p?.can:!action)}
+          const text=!p?i===next?"开垦 · "+(data.prices?.[opened]??10)+" 金":"第 "+(i+1)+" 块":!name?"种"+seed:!p.ready?"浇水":mature?"卖出 +"+(data.crops[name][1]-(p.taken||0)):duration(p.ready-now);
+          return <button key={i} className={(!p?i===next&&!visit?"wild next ":"wild ":"")+(mature?"ripe":"")} disabled={busy||(visit?!p?.can:!action||(!p&&i!==next))}
             onClick={()=>visit?run("steal",{plot:i,target:visit.id}):run(action,{plot:i,crop:seed})}>
-            <span>{!p?"🌿":!name?"🪴":mature?icons[name]:!p.ready?"💧":"🌱"}</span>
+            <span>{!p?i===next&&!visit?"⛏️":"🌿":!name?"🌰":mature?icon(name):!p.ready?"💧":"🌱"}</span>
             <b>{visit?(p?.can?"偷"+name:mature?"不可偷":name||"空地"):text}</b>
             {p?.taken>0&&<small>被偷走 {p.taken} 金</small>}
           </button>;
         })}</div>
+      </div>
+      <section className="ff-card">
+        <div className="ff-row"><h3>{visit?"邻居的菜地":"种子铺 · 已垦 "+opened+"/"+plots.length}</h3>
+          <button onClick={()=>view(visit?.id)}>↻ 刷新</button></div>
+        {!visit&&<div className="ff-shop">{Object.entries(data.crops).map(([name,[cost,,time]])=>
+          <button key={name} aria-pressed={seed===name} onClick={()=>choose(name)}>{icon(name)} {name}<br/><small>{cost} 金 · {duration(time).replace("分0秒","分").replace("时0分","时")}</small></button>)}</div>}
+        <p>{visit?"每茬只能尝试一次，得手可拿走约 ¼ 收益。":"从镐头处依次开垦，选种后点田地播种，再浇水。"}</p>
       </section>
       <section className="ff-card"><div className="ff-row"><h3>邻居农场</h3><small>今日偷菜 {me.used} / {data.limit}</small></div>
         {!data.neighbors.length&&<p>暂时没有邻居，等朋友领取灵宠后就能来串门了。</p>}
@@ -123,9 +131,9 @@ export default function Farm(){
       </section>
     </>}
     <details className="ff-card"><summary>农场手册</summary>
-      <p>每累计成长 6 小时升一级，5 级进入青年，13 级成年。每次喂食后 24 小时正常成长，随后减至 30%，满三天停止。离线也会成长。</p>
+      <p>最高 100 级，持续正常喂养最快在领养十周年满级。前期升级快，等级越高用时越长。5 级进入青年，13 级成年。每次喂食后 24 小时正常成长，随后减至 30%，满三天停止。离线也会成长。</p>
       <p>每天北京时间零点恢复 5 次偷菜机会。被发现后有 6 秒加油，每点一次胜率增加 1 个百分点，最多加 15。等级越高越占优势，失败不能再偷这茬。每茬最多被偷成功一次。</p>
-      {data?.crops&&Object.entries(data.crops).map(([name,[cost,value]])=><p key={name}>{icons[name]} {name} 种子 {cost} 金 · 售价 {value} 金</p>)}
+      {data?.crops&&Object.entries(data.crops).map(([name,[cost,value]])=><p key={name}>{icon(name)} {name} 种子 {cost} 金 · 售价 {value} 金</p>)}
     </details>
     {fight&&<div className="ff-shade"><section role="dialog" aria-label="灵宠对决" className="ff-card">
       <h2>被发现了！灵宠对决</h2>

@@ -1,4 +1,6 @@
 """One transaction per farm action, including both sides of a raid."""
+from bisect import bisect_right
+from datetime import datetime, timedelta, timezone
 import json
 import secrets
 import sqlite3
@@ -12,18 +14,21 @@ from gallery import identity
 router = APIRouter()
 DAY = 86400
 LIMIT = 5
+LAND = [10, 30, 80, 180, 400, 850, 1800, 3800, 8000]
+CST = timezone(timedelta(hours=8))
+# Seed price, sale value, grow time in seconds, artwork
 CROPS = {
-    "萝卜": [5, 15, 60],
-    "番茄": [12, 38, 600],
-    "玉米": [25, 85, 3600],
-    "南瓜": [40, 160, 21600],
+    "萝卜": [5, 15, 60, "🥕"],
+    "番茄": [12, 38, 600, "🍅"],
+    "玉米": [25, 85, 3600, "🌽"],
+    "南瓜": [40, 160, 21600, "🎃"],
 }
 
 
 class Move(BaseModel):
     action: str = "view"
     target: int = Field(0, ge=0, le=2**53)
-    plot: int = Field(0, ge=0, le=5)
+    plot: int = Field(0, ge=0, le=len(LAND)-1)
     crop: str = ""
     token: str = ""
     cheers: int = Field(0, ge=0, le=15)
@@ -38,11 +43,31 @@ def growth(age):
     return min(age, DAY) + .3 * min(max(age-DAY, 0), 2*DAY)
 
 
+def lifespan(start):
+    birth = datetime.fromtimestamp(start, CST)
+    try:
+        anniversary = birth.replace(year=birth.year+10)
+    except ValueError:  # Feb 29
+        anniversary = birth.replace(year=birth.year+10, day=28)
+    return (anniversary-birth).total_seconds()
+
+
+def upgrade(f):
+    f.setdefault("birth", f["fed"]-f["xp"])
+    f["plots"].extend([None]*(len(LAND)-len(f["plots"])))
+    return f
+
+
 def pet(f, now):
     age = max(0, now-f["fed"])
-    xp = (f["xp"] + growth(age))/21600
-    level = 1 + int(xp)
-    return dict(level=level, progress=int(xp % 1 * 100),
+    xp = f["xp"] + growth(age)
+    total = lifespan(f["birth"])
+    # Ease players into the first levels, with an exact calendar anniversary cap.
+    marks = [total*i*i/9801 for i in range(100)]
+    level = bisect_right(marks, xp)
+    remaining = marks[level]-xp if level < 100 else 0
+    progress = 1-remaining/(marks[level]-marks[level-1]) if level < 100 else 1
+    return dict(level=level, progress=round(progress*100, 2), remaining=remaining,
                 stage="幼年" if level < 5 else "青年" if level < 13 else "成年",
                 speed=100 if age < DAY else 30 if age < 3*DAY else 0)
 
@@ -53,7 +78,7 @@ def save(db, uid, f):
 
 def load(db, uid):
     row = db.execute("SELECT state FROM farms WHERE uid=?", (uid,)).fetchone()
-    return json.loads(row[0]) if row else None
+    return upgrade(json.loads(row[0])) if row else None
 
 
 def ripe(p, now):
@@ -117,7 +142,7 @@ def play(db, uid, move, now):
         if a == "view":
             return {"me": None, "now": now}
         require(a == "adopt", "请先领取灵宠")
-        f = dict(coins=100, fed=now, xp=0, plots=[None]*6, day=day, used=0, battle=None)
+        f = dict(coins=100, birth=now, fed=now, xp=0, plots=[None]*len(LAND), day=day, used=0, battle=None)
     else:
         require(a != "adopt", "已领取过灵宠")
     if f["day"] != day:
@@ -129,7 +154,11 @@ def play(db, uid, move, now):
     msg = ""
     if a == "open":
         require(p is None, "已经开垦")
-        spend(f, 10)
+        require(move.plot == f["plots"].index(None), "请从相邻的下一块地开始开垦")
+        cost = LAND[len(LAND)-f["plots"].count(None)]
+        require(f["coins"] >= cost + min(c[0] for c in CROPS.values()) or any(f["plots"]),
+                "请留足购买种子的金币")
+        spend(f, cost)
         f["plots"][move.plot] = {}
     elif a == "plant":
         require(p == {} and move.crop in CROPS, "请先开垦空地")
@@ -159,7 +188,7 @@ def play(db, uid, move, now):
     neighbors = []
     visit = None
     for key, name, raw in db.execute("SELECT uid,username,state FROM farms JOIN users ON users.id=uid WHERE uid!=?", (uid,)):
-        other = json.loads(raw)
+        other = upgrade(json.loads(raw))
         item = dict(id=key, name=name, pet=pet(other, now),
                     available=any(eligible(q, uid, now) for q in other["plots"]))
         neighbors.append(item)
@@ -167,7 +196,7 @@ def play(db, uid, move, now):
             visit = dict(**item, plots=[dict(crop=q["crop"], ready=q.get("ready"),
                          can=eligible(q, uid, now)) if q else q for q in other["plots"]])
     return dict(now=now, me=dict(**f, pet=pet(f, now)), neighbors=neighbors,
-                visit=visit, message=msg, crops=CROPS, limit=LIMIT)
+                visit=visit, message=msg, crops=CROPS, prices=LAND, limit=LIMIT)
 
 
 @router.post("/api/farm")
