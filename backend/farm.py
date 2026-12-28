@@ -200,20 +200,16 @@ def play(db, uid, move, now):
                 "请留足购买种子的金币")
         spend(f, cost)
         p = f["plots"][move.plot] = {}
-    if a in ("sow", "open_sow", "replace"):
+    if a in ("sow", "open_sow", "replace", "plant"):
         require(move.crop in CROPS, "请选择有效种子")
         if a == "replace":
             require(p and p["id"] == move.previous, "原作物已变化，请刷新后再试")
         else:
             require(p == {}, "请确认当前地块为空地")
-        price, _, seconds, _ = CROPS[move.crop]
+        price = CROPS[move.crop][0]
         spend(f, price)
         f["plots"][move.plot] = dict(crop=move.crop, id=secrets.token_hex(8),
-                                     attempts=[], ready=now+seconds)
-    elif a == "plant":
-        require(p == {} and move.crop in CROPS, "请先开垦空地")
-        spend(f, CROPS[move.crop][0])
-        p.update(crop=move.crop, id=secrets.token_hex(8), attempts=[])
+                                     attempts=[])
     elif a == "water":
         require(p and "ready" not in p, "无需浇水")
         p["ready"] = now+CROPS[p["crop"]][2]

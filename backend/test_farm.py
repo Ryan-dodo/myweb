@@ -107,15 +107,20 @@ class FarmTest(unittest.TestCase):
         f = self.act(1, "open_sow", crop="萝卜")["me"]
         self.assertEqual(f["coins"], 85)
         p = f["plots"][0]
-        self.assertEqual(p["ready"], self.now+60)
+        self.assertNotIn("ready",p)
         for action in ("sow","replace"):
             with self.assertRaises(HTTPException):
                 self.act(1, action, crop="番茄")
         self.assertEqual(load(self.db,1)["plots"][0],p)
+        self.now += 90
+        watered = self.act(1, "water")["me"]
+        self.assertEqual(watered["plots"][0]["ready"], self.now+60)
+        self.assertEqual(watered["coins"],85)
         self.now += 61
         changed = self.act(1, "replace", crop="番茄", previous=p["id"])["me"]
         self.assertEqual(changed["coins"],73)
-        self.assertEqual(changed["plots"][0]["ready"],self.now+600)
+        self.assertNotIn("ready",changed["plots"][0])
+        self.assertEqual(self.act(1,"water")["me"]["plots"][0]["ready"],self.now+600)
         with self.assertRaises(HTTPException):
             self.act(1, "replace", crop="南瓜", previous=p["id"])
         self.assertEqual(load(self.db,1)["coins"],73)

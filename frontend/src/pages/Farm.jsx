@@ -144,11 +144,11 @@ export default function Farm(){
           const sow=armed&&!visit;
           const cost=data.crops[seed][0];
           const action=sow?(!p?"open_sow":name?"replace":"sow"):!p?"open":!name?"sow":!p.ready?"water":mature?"sell":null;
-          const text=sow&&(p||i===next)?(!p?"开垦并种 · "+((data.prices?.[opened]??10)+cost)+" 金":name?"换种"+seed:"种"+seed):!p?i===next?"开垦 · "+(data.prices?.[opened]??10)+" 金":"第 "+(i+1)+" 块":!name?"种"+seed:!p.ready?"浇水":mature?"卖出 +"+(data.crops[name][1]-(p.taken||0)):name+" "+duration(p.ready-now);
+          const text=sow&&(p||i===next)?(!p?"开垦并种 · "+((data.prices?.[opened]??10)+cost)+" 金":name?"换种"+seed:"种"+seed):!p?i===next?"开垦 · "+(data.prices?.[opened]??10)+" 金":"第 "+(i+1)+" 块":!name?"种"+seed:!p.ready?name+" · 浇水":mature?"卖出 +"+(data.crops[name][1]-(p.taken||0)):name+" "+duration(p.ready-now);
           return <button key={i} className={(!p?i===next&&!visit?"wild next ":"wild ":"")+(mature?"ripe":"")} disabled={busy||(visit?!p?.can:!action||(!p&&i!==next))}
             onClick={()=>{
               if(visit)return run("steal",{plot:i,target:visit.id});
-              if(action==="replace"&&!window.confirm("确认覆盖第 "+(i+1)+" 块地的"+name+"？原作物和收成将丢失，消耗 "+cost+" 金币改种"+seed+"并浇水。")){
+              if(action==="replace"&&!window.confirm("确认覆盖第 "+(i+1)+" 块地的"+name+"？原作物和收成将丢失，消耗 "+cost+" 金币改种"+seed+"，需另行浇水。")){
                 arm(false);
                 return;
               }
@@ -166,7 +166,7 @@ export default function Farm(){
         {!visit&&<div className="ff-shop">{Object.entries(data.crops).map(([name,[cost,,time]])=>
           <button key={name} disabled={busy} aria-pressed={armed&&seed===name} onClick={()=>{choose(name);arm(true);}}>{icon(name)} {name}<br/><small>{cost} 金 · {duration(time).replace("分0秒","分").replace("时0分","时")}</small></button>)}</div>}
         {armed&&!visit&&<button onClick={()=>arm(false)}>取消选种</button>}
-        <p>{visit?"每茬只能尝试一次，得手可拿走约 ¼ 收益。":"选种后点地即可播种并浇水。荒地含开垦费，已有作物需确认覆盖。"}</p>
+        <p>{visit?"每茬只能尝试一次，得手可拿走约 ¼ 收益。":"选种后点地播种，再点「浇水」开始生长。荒地含开垦费，已有作物需确认覆盖。"}</p>
       </section>
       <section className="ff-card"><div className="ff-row"><h3>邻居农场</h3><small>今日偷菜 {me.used} / {data.limit}</small></div>
         {!data.neighbors.length&&<p>暂时没有邻居，等朋友领取灵宠后就能来串门了。</p>}
