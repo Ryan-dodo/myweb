@@ -23,12 +23,31 @@ class SharedTests(unittest.TestCase):
             db.execute("CREATE TABLE users(id INTEGER PRIMARY KEY, username TEXT, invite_code TEXT)")
             db.execute("INSERT INTO users VALUES(1,'Ryan','C003'),(2,'Admin','A001')")
 
+        invites.initialize()
+
+    @patch("invites.identity",return_value=(1,False))
+    def test_full_navigation(self, _):
+        for code in (" a001 ", "A001"):
+            if code == "A001":
+                with closing(sqlite3.connect(invites.DB)) as db, db:
+                    db.execute("UPDATE users SET invite_code='B002' WHERE id=1")
+            result = invites.update(self.req, invites.Change(code=code))
+            self.assertEqual(result["user"]["invite_code"], "A001")
+            self.assertFalse(result["admin"])
+            invites.initialize()
+            self.assertFalse(invites.is_admin(1))
+            self.assertTrue(invites.is_admin(2))
+        self.assertEqual(result["remaining"],0)
+        with self.assertRaises(HTTPException) as err:
+            invites.update(self.req, invites.Change(code="C003"))
+        self.assertEqual(err.exception.status_code,429)
+
     @patch("invites.identity",return_value=(1,False))
     def test_invites(self,_):
         def change(code):
             return invites.update(self.req,invites.Change(code=code))
         with patch("invites.time.time",return_value=57599):
-            for code in ("A001","oops","C003"):
+            for code in ("oops","C003"):
                 with self.assertRaises(HTTPException):
                     change(code)
             first = change(" b002 ")

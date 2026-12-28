@@ -38,9 +38,10 @@ export default function Settings(){
     {info===undefined&&!msg&&"正在读取…"}
     {info===null&&<Link to="/?next=setting">请先登录，再修改邀请码 ›</Link>}
     {info&&<div className="pref-card">
-      <h2>{info.user.username} · {current==="A001"?"管理员":current==="B002"?"扩展权限":"基础权限"}</h2>
+      <h2>{info.user.username} · {info.admin?"管理员":current==="A001"?"完整导航":current==="B002"?"扩展权限":"基础权限"}</h2>
       当前邀请码 · {current||"未设置"}
-      {current==="A001"?<p>管理员权限不支持自助变更。</p>:<>
+      {info.admin?<p>管理员权限不支持自助变更。</p>:<>
+        {current==="A001"&&<p>已开放全部导航入口。照片管理和群名修改仍需管理员权限。</p>}
         <p>今日还可变更 {info.remaining} 次 · 北京时间零点重置</p>
         <form onSubmit={e=>{e.preventDefault();if(code.trim())save(code)}}>
           <label>新邀请码<input value={code} onChange={e=>setCode(e.target.value)} maxLength={32} placeholder="输入邀请码"/></label>

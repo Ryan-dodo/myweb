@@ -168,11 +168,10 @@ export default function OurPage() {
   return <main className="public-room" ref={page}>
     <div className="room-lights" aria-hidden="true"><i/><i/><i/></div>
     <section className="room-card">
-      <h1 className="room-title">聊天室</h1>
       <header>
         <Link to="/guide" aria-label="返回导航"><ArrowLeftOutlined /></Link>
         <div className="room-heading">
-          <h2>{room?.name || "群聊"}</h2>
+          <h1>{room?.name || "群聊"}</h1>
           <small><TeamOutlined /> 公开群聊</small>
         </div>
         <button aria-label="群设置" title="群设置" disabled={!room} onClick={() => setSettings(true)}><SettingOutlined /></button>

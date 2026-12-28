@@ -16,14 +16,14 @@ lock = RLock()
 COOKIE = "gallery_session"
 
 
-def start_session(response, user):
+def start_session(response, user, *, admin):
     token = secrets.token_urlsafe(32)
     ttl = 86400
     with lock:
         for old, (_, _, expiry) in list(sessions.items()):
             if expiry <= time.time():
                 sessions.pop(old, None)
-        sessions[token] = (user.id, user.invite_code == "A001", time.time() + ttl)
+        sessions[token] = (user.id, admin, time.time() + ttl)
     response.set_cookie(COOKIE, token, max_age=ttl, httponly=True, secure=True, samesite="strict")
 
 

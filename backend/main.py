@@ -38,6 +38,7 @@ from dotenv import load_dotenv
 
 @asynccontextmanager
 async def lifespan(app):
+    invites.initialize()
     ai_quota.initialize()
     migrate()
     initialize_farm()
@@ -192,7 +193,7 @@ def login(data: dict, response: Response):
     # 登录成功，获取用户信息
     user = get_user_by_username(username)
 
-    start_session(response, user)
+    start_session(response, user, admin=invites.is_admin(user.id))
 
     return {
         "success": True,
