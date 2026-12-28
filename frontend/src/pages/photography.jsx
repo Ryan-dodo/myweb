@@ -426,7 +426,7 @@ export default function Photography() {
       const sources = list.map(item => item.src);
       setFailed(0);
       setPhotoItems([]);
-      setPhotos([...sources.slice(0, 3), ...shuffleArray(sources.slice(3))]);
+      setPhotos(shuffleArray(sources));
     }
     refresh(true);
     const stop = watchGallery(() => refresh());
