@@ -69,7 +69,7 @@ export default function Farm(){
       if(controller.signal.aborted)return;
       if(!res.ok)throw Error(typeof d.detail==="string"?d.detail:"请刷新农场");
       offset.current=d.now-Date.now()/1000;
-      setNow(d.now);setData(d);notify(d.message||"");
+      setNow(d.now);setData(d);notify(d.me?.outcome?"":d.message||"");
       if(!background)arm(false);
       if(action==="switch")change(false);
       if(action==="steal"||action==="duel")cheer(0);
@@ -139,10 +139,15 @@ export default function Farm(){
       </>}
     </section>}
     {me&&<>
+      {!visit&&data.reward&&<div className="ff-row ff-checkin">
+        <strong>每日补给</strong>
+        <button disabled={busy||me.day===me.signed} onClick={()=>run("checkin")}>
+          {me.day===me.signed?"今日已签到":"签到领 "+data.reward+" 金币"}</button>
+      </div>}
       {visit&&<section className="ff-card ff-duel">
-        <div className="ff-row"><strong>今日对决 {me.used} / {data.limit}</strong>
+        <div className="ff-row"><strong>主动对决 {me.used} / {data.limit}</strong>
           <button disabled={busy||me.used>=data.limit} onClick={()=>run("duel",{target:visit.id})}>主动对决</button></div>
-        <p>偷菜必对决，赢赚 5 金币，输扣 5 金币。偷菜获胜另得作物收益，超时算输。</p>
+        <p>主动对决输赢各 5 金币。偷菜只争作物，不扣金币，不占主动次数。</p>
       </section>}
       <div className="ff-pasture">
         <div className="ff-grid">{(visit||me).plots.map((p,i)=>{
@@ -151,7 +156,7 @@ export default function Farm(){
           const cost=data.crops[seed][0];
           const action=sow?(!p?"open_sow":name?"replace":"sow"):!p?"open":!name?"sow":!p.ready?"water":mature?"sell":null;
           const text=sow&&(p||i===next)?(!p?"开垦并种 · "+((data.prices?.[opened]??10)+cost)+" 金":name?"换种"+seed:"种"+seed):!p?i===next?"开垦 · "+(data.prices?.[opened]??10)+" 金":"第 "+(i+1)+" 块":!name?"种"+seed:!p.ready?name+" · 浇水":mature?"卖出 +"+(data.crops[name][1]-(p.taken||0)):name+" "+duration(p.ready-now);
-          return <button key={i} className={(!p?i===next&&!visit?"wild next ":"wild ":"")+(mature?"ripe":"")} disabled={busy||(visit?!p?.can||me.used>=data.limit:!action||(!p&&i!==next))}
+          return <button key={i} className={(!p?i===next&&!visit?"wild next ":"wild ":"")+(mature?"ripe":"")} disabled={busy||(visit?!p?.can:!action||(!p&&i!==next))}
             onClick={()=>{
               if(visit)return run("steal",{plot:i,target:visit.id});
               if(action==="replace"&&!window.confirm("确认覆盖第 "+(i+1)+" 块地的"+name+"？原作物和收成将丢失，消耗 "+cost+" 金币改种"+seed+"，需另行浇水。")){
@@ -161,7 +166,7 @@ export default function Farm(){
               run(action,{plot:i,crop:seed,previous:p?.id});
             }}>
             <span>{!p?i===next&&!visit?"⛏️":"🌿":!name?"🌰":mature?icon(name):!p.ready?"💧":"🌱"}</span>
-            <b>{visit?(p?.can?"偷"+name:mature?"不可偷":name||"空地"):text}</b>
+            <b>{visit?(p?.tried?"今日已试":p?.can?"偷"+name:mature?"不可偷":name||"空地"):text}</b>
             {p?.taken>0&&<small>被偷走 {p.taken} 金</small>}
           </button>;
         })}</div>
@@ -173,9 +178,9 @@ export default function Farm(){
           <button key={name} disabled={busy} aria-pressed={armed&&seed===name} onClick={()=>{choose(name);arm(true);}}>{icon(name)} {name}<br/><small>{cost} 金 · {duration(time).replace("分0秒","分").replace("时0分","时")}</small></button>)}</div>}
         {armed&&!visit&&<button onClick={()=>arm(false)}>取消选种</button>}
         {visit?.npc&&<p>老爷爷每天喂边牧，轮流收菜补种。他只守自己的田，不去别人家偷菜。</p>}
-        <p>{visit?"每茬只能尝试一次，得手可拿走约 ¼ 收益。":"选种后点地播种，再点「浇水」开始生长。荒地含开垦费，已有作物需确认覆盖。"}</p>
+        <p>{visit?"每块地每天只能尝试一次，得手可拿走约 ¼ 收益。":"选种后点地播种，再点「浇水」开始生长。荒地含开垦费，已有作物需确认覆盖。"}</p>
       </section>
-      <section className="ff-card"><div className="ff-row"><h3>邻居农场</h3><small>今日对决 {me.used} / {data.limit}</small></div>
+      <section className="ff-card"><div className="ff-row"><h3>邻居农场</h3><small>主动对决 {me.used} / {data.limit}</small></div>
         {!data.neighbors.length&&<p>暂时没有邻居，等朋友领取灵宠后就能来串门了。</p>}
         {data.neighbors.map(n=><button className="ff-neighbor" key={n.id} onClick={()=>{run("visit",{target:n.id});document.querySelector(".ff").scrollTop=0;}}>
           <span>{n.npc?"👴":"🐾"} {n.name} · Lv.{n.pet.level}</span><b>{n.available?"可以偷菜":"去看看"} ›</b></button>)}
@@ -183,10 +188,16 @@ export default function Farm(){
     </>}
     <details className="ff-card"><summary>农场手册</summary>
       <p>新领养的小狗需要手动喂食一次才开始成长。任何等级都可以更换灵宠，换犬扣 5 级，最低保留 1 级。最高 100 级，持续正常喂养最快在首次喂食十周年满级。前期升级快，等级越高用时越长。5 级进入青年，13 级成年。每次喂食后 24 小时正常成长，随后减至 30%，满三天停止。离线也会成长。</p>
-      <p>拜访不触发对决。偷菜和主动挑战每天共 3 次，北京时间零点刷新，防守不占次数。双方各需至少 20 金币，各暂扣 5 金币，胜者获得 10 金币。对决时有 6 秒加油，每点一次胜率增加 1 个百分点，最多加 15。等级越高越占优势，失败不能再偷这茬。每茬最多被偷成功一次。</p>
+      <p>拜访不触发对决。签到每天领 20 金币。偷菜不限总次数，每座农场的每块地每天只可尝试一次，输赢均计入，换种不重置。签到、偷菜和主动对决均在北京时间零点刷新。只有主动对决每天限 3 次，防守不占次数。主动对决双方各需至少 20 金币，各暂扣 5 金币，胜者获得 10 金币。对决时有 6 秒加油，每点一次胜率增加 1 个百分点，最多加 15。等级越高越占优势，失败当天不能再偷该地。每茬最多被偷成功一次。</p>
       {data?.crops&&Object.entries(data.crops).map(([name,[cost,value]])=><p key={name}>{icon(name)} {name} 种子 {cost} 金 · 售价 {value} 金</p>)}
     </details>
-    {!fight&&events.length>0&&<div className="ff-shade"><section role="dialog" aria-modal="true" aria-label="农场动态" className="ff-card ff-events">
+    {!fight&&me?.outcome&&<div className="ff-shade"><section role="dialog" aria-modal="true" aria-label="对决结果" className="ff-card">
+      <h2>{me.outcome.won?"🏆 对决获胜":"🐾 对决失败"}</h2>
+      <p>{me.outcome.text}</p>
+      <b>当前余额 · {me.coins} 金币</b>
+      <button disabled={busy} onClick={()=>run("dismiss",{token:me.outcome.token,target:visit?.id})}>确认结果</button>
+    </section></div>}
+    {!fight&&!me?.outcome&&events.length>0&&<div className="ff-shade"><section role="dialog" aria-modal="true" aria-label="农场动态" className="ff-card ff-events">
       <h2>农场动态 · {events.length}</h2>
       <div>{events.map(e=><article key={e.id}>
         <time>{new Date(e.time*1000).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false})} 北京时间</time>

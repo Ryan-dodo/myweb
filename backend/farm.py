@@ -13,6 +13,7 @@ from gallery import identity
 
 router = APIRouter()
 DAY = 86400
+CHECKIN = 20
 LIMIT = 3
 STAKE = 5
 LAND = [10, 30, 80, 180, 400, 850, 1800, 3800, 8000]
@@ -150,9 +151,9 @@ def ripe(p, now):
     return p and 0 < p.get("ready", 0) <= now
 
 
-def eligible(p, uid, now):
+def eligible(p, now, tried, index):
     return bool(ripe(p, now) and ("hold" not in p or now+30 < p["ready"]+p["hold"])
-                and not p.get("taken") and uid not in p["attempts"])
+                and not p.get("taken") and index not in tried)
 
 
 def spend(f, price):
@@ -171,32 +172,36 @@ def visitor(db, uid):
 
 
 def start_duel(db, uid, f, move, now):
-    require(f["used"] < LIMIT, "今日对决次数已用完")
     require(move.target != uid, "不能挑战自己")
     other = load(db, move.target)
     require(other, "农场不存在")
-    require(min(f["coins"],other["coins"]) >= STAKE+15, "双方需各有至少 20 金币，保留 15 金币经营")
+    stake = 0
     crop_id = None
     kind = "发起灵宠对决"
     if move.action == "steal":
         p = other["plots"][move.plot]
-        require(eligible(p, uid, now), "这块地暂时不能偷菜")
-        p["attempts"].append(uid)
+        tried = f["raids"].setdefault(str(move.target), [])
+        require(eligible(p, now, tried, move.plot), "这块地今天已尝试或暂无可偷作物")
+        tried.append(move.plot)
         crop_id = p["id"]
         kind = f'尝试偷{p["crop"]}，触发对决'
+    else:
+        require(f["used"] < LIMIT, "今日主动对决次数已用完")
+        require(min(f["coins"],other["coins"]) >= STAKE+15, "双方需各有至少 20 金币，保留 15 金币经营")
+        stake = STAKE
+        f["used"] += 1
     rival = pet(other, now)
     diff = pet(f, now)["level"]-rival["level"]
     # Reserve both stakes in this transaction so concurrent visits cannot overspend.
-    f["coins"] -= STAKE
-    other["coins"] -= STAKE
-    f["used"] += 1
+    f["coins"] -= stake
+    other["coins"] -= stake
     f["battle"] = dict(target=move.target, plot=move.plot, id=crop_id, rival=rival,
-                       token=secrets.token_hex(12), end=now+6, stake=STAKE,
+                       token=secrets.token_hex(12), end=now+6, stake=stake,
                        odds=max(15, min(80, 50+diff*5)))
     if move.target != NPC:
         record(other, now, visitor(db, uid)+" "+kind)
     save(db, move.target, other)
-    return "双方各暂扣 5 金币，胜者拿走 10 金币"
+    return "偷菜对决不扣金币，获胜可卖出作物" if crop_id else "双方各暂扣 5 金币，胜者拿走 10 金币"
 
 
 def settle(db, uid, f, now, cheers=0):
@@ -213,20 +218,22 @@ def settle(db, uid, f, now, cheers=0):
     winner["coins"] += 2*stake
     result = f"对决获胜！+{stake} 金币" if won else f"对决失败，-{stake} 金币"
     defense = f"你的灵宠防守失败，-{stake} 金币" if won else f"你的灵宠防守成功，+{stake} 金币"
+    if not stake:
+        result = "对决获胜！" if won else "对决失败，未扣金币。今天不能再偷这块地。"
+        defense = "你的灵宠未能拦住对方" if won else "你的灵宠守住了作物"
     if won and b["id"]:
         p = other["plots"][b["plot"]]
         if p and p.get("id")==b["id"] and not p.get("taken"):
             p["taken"] = CROPS[p["crop"]][1]//4
             f["coins"] += p["taken"]
-            result += f'，偷到{p["crop"]} +{p["taken"]} 金币'
+            result += f' 偷到{p["crop"]} +{p["taken"]} 金币'
             defense += f'，{p["crop"]}被偷走价值 {p["taken"]} 金币的收成'
         else:
-            result += "，原作物已被收走"
+            result += " 原作物已被收走"
     when = min(now, b["end"]+20)
     if b["target"] != NPC:
         record(other, when, visitor(db, uid)+" 与你对决，"+defense)
-    if timeout:
-        record(f, when, "对决超时，"+result)
+    f["outcome"] = dict(token=b["token"], won=won, text=("超时 · " if timeout else "")+result)
     save(db, b["target"], other)
     return result
 
@@ -256,16 +263,24 @@ def play(db, uid, move, now):
         f = dict(dog=move.dog, first_meal=True, coins=100, birth=now, fed=now, xp=0, plots=[None]*len(LAND), day=day, used=0, battle=None)
     else:
         require(a != "adopt", "已领取过灵宠")
-    if f["day"] != day or not f.get("duel_rules"):
-        f.update(day=day, used=0, duel_rules=True)
-    if f["battle"] and not f["battle"].get("stake"):
+    if f["day"] != day or "raids" not in f:
+        f.update(day=day, used=0, raids={})
+    if f["battle"] and "stake" not in f["battle"]:
         f["battle"] = None
     if a == "finish" and not f["battle"]:
         a = "view"
     require(not f["battle"] or a in ("view", "finish"), "请先完成对决")
     p = f["plots"][move.plot]
     msg = ""
-    if a == "switch":
+    if a == "checkin":
+        require(f.get("signed") != day, "今天已经签到了")
+        f["signed"] = day
+        f["coins"] += CHECKIN
+        msg = f"签到成功，获得 {CHECKIN} 金币"
+    elif a == "dismiss":
+        if f.get("outcome", {}).get("token") == move.token:
+            del f["outcome"]
+    elif a == "switch":
         old = pet(f, now)
         require(move.dog != f["dog"], "已经是这只小狗了")
         # Preserve fractional progress and the hunger clock, even at the cap.
@@ -335,7 +350,7 @@ def play(db, uid, move, now):
     elif a == "read":
         f["events"] = [e for e in f.get("events", []) if e["id"] > move.seen]
     else:
-        require(a in ("view", "adopt", "switch", "open"), "未知操作")
+        require(a in ("view", "adopt", "switch", "open", "checkin", "dismiss"), "未知操作")
     save(db, uid, f)
     neighbors = []
     visit = None
@@ -345,14 +360,15 @@ def play(db, uid, move, now):
         (NPC_NAME, NPC, uid)
     ):
         other = upgrade(json.loads(raw))
+        tried = f["raids"].get(str(key), [])
         item = dict(id=key, name=name, npc=key == NPC, pet=pet(other, now),
-                    available=any(eligible(q, uid, now) for q in other["plots"]))
+                    available=any(eligible(q, now, tried, i) for i,q in enumerate(other["plots"])))
         neighbors.append(item)
         if key == move.target:
             visit = dict(**item, plots=[dict(crop=q["crop"], ready=q.get("ready"),
-                         can=eligible(q, uid, now)) if q else q for q in other["plots"]])
+                         tried=i in tried, can=eligible(q, now, tried, i)) if q else q for i,q in enumerate(other["plots"])])
     return dict(now=now, me=dict(**f, pet=pet(f, now)), neighbors=neighbors,
-                visit=visit, message=msg, crops=CROPS, prices=LAND, limit=LIMIT)
+                visit=visit, message=msg, reward=CHECKIN, crops=CROPS, prices=LAND, limit=LIMIT)
 
 
 @router.post("/api/farm")

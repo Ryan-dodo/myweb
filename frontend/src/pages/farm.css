@@ -69,3 +69,8 @@
 .ff-events>div{max-height:50dvh;overflow:auto;text-align:left;margin:14px 0}
 .ff-events article{border-bottom:1px solid #dfd9c5;padding:10px 0;overflow-wrap:anywhere}
 .ff-events time{color:#68775b;font-size:12px}
+.ff .ff-info h2 {color:#000}
+.ff-checkin {background:#fff1c7;color:#604320;padding:8px 14px}
+.ff-checkin button {padding:6px 12px;background:#276845;color:white}
+.ff-checkin button:disabled {background:#e8dbb8;color:#655636}
+.ff-shade [aria-label="对决结果"] button {margin-top:16px}

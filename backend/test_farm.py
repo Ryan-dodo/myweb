@@ -40,7 +40,7 @@ class FarmTest(unittest.TestCase):
             battle = self.act(1,"steal",target=2,plot=i)["me"]["battle"]
             self.now += 7
             result = self.act(1,"finish", token=battle["token"], cheers=10)
-            self.assertEqual(result["me"]["coins"],95+i*8)
+            self.assertEqual(result["me"]["coins"],100+i*3)
             with self.assertRaises(HTTPException):
                 self.act(1,"steal",target=2,plot=i)
         self.assertEqual(self.act(2,"sell",plot=1)["me"]["coins"],62)
@@ -55,13 +55,20 @@ class FarmTest(unittest.TestCase):
             self.plant(i)
         self.now += 60
         for i in range(3):
-            battle = self.act(1,"steal" if i else "duel",target=2,plot=i)["me"]["battle"]
+            battle = self.act(1,"duel",target=2,plot=i)["me"]["battle"]
             self.now += 7
             self.act(1,"finish",token=battle["token"])
         with self.assertRaises(HTTPException):
+            self.act(1,"duel",target=2)
+        for i in range(6):
+            battle = self.act(1,"steal",target=2,plot=i)["me"]["battle"]
+            self.now += 7
+            f = self.act(1,"finish",token=battle["token"])["me"]
+            self.assertEqual((f["coins"],f["used"]),(85,3))
+        with self.assertRaises(HTTPException):
             self.act(1,"steal",target=2,plot=5)
         self.now = DAY-28800
-        self.assertEqual(self.act(1,"steal",target=2,plot=5)["me"]["used"],1)
+        self.assertEqual(self.act(1,"steal",target=2,plot=5)["me"]["used"],0)
 
     def test_anniversary(self):
         f = load(self.db, 1)
@@ -172,13 +179,13 @@ class FarmTest(unittest.TestCase):
         self.assertTrue(visit["plots"][0]["can"])
         battle = self.act(1,"steal",target=NPC)["me"]["battle"]
         self.now += 7
-        self.assertEqual(self.act(1,"finish",token=battle["token"])["me"]["coins"],108)
+        self.assertEqual(self.act(1,"finish",token=battle["token"])["me"]["coins"],103)
         with self.assertRaises(HTTPException):
             self.act(2,"steal",target=NPC)
         self.now += 601
         self.assertFalse(self.act(1,"view",target=NPC)["visit"]["plots"][0]["can"])
         self.now += 60
-        self.assertTrue(self.act(1,"view",target=NPC)["visit"]["plots"][0]["can"])
+        self.assertFalse(self.act(1,"view",target=NPC)["visit"]["plots"][0]["can"])
         self.now += DAY*30
         pet = self.act(1,"view",target=NPC)["visit"]["pet"]
         self.assertEqual(pet["speed"],100)
@@ -190,7 +197,7 @@ class FarmTest(unittest.TestCase):
         from farm import NPC
         battle = self.act(1,"steal",target=NPC)["me"]["battle"]
         self.now += 7
-        self.assertEqual(self.act(1,"finish",token=battle["token"])["me"]["coins"],108)
+        self.assertEqual(self.act(1,"finish",token=battle["token"])["me"]["coins"],103)
 
     @patch("farm.secrets.randbelow",return_value=0)
     def test_visit_and_duel(self,_):
@@ -215,3 +222,32 @@ class FarmTest(unittest.TestCase):
         self.assertEqual(self.act(2,"view")["me"]["coins"],105)
         self.assertEqual(self.act(1,"view")["me"]["coins"],95)
         self.assertIsNone(load(self.db,1)["battle"])
+
+    def test_daily_reward(self):
+        self.assertEqual(self.act(1,"checkin")["me"]["coins"],120)
+        with self.assertRaises(HTTPException):
+            self.act(1,"checkin")
+        self.now = DAY-28800
+        self.assertEqual(self.act(1,"checkin")["me"]["coins"],140)
+
+    @patch("farm.secrets.randbelow",return_value=99)
+    def test_free_raid_loss(self,_):
+        self.plant(0)
+        self.now += 70
+        with self.db:
+            f = load(self.db,1)
+            f["coins"] = 0
+            save(self.db,1,f)
+        b = self.act(1,"steal",target=2)["me"]["battle"]
+        self.now += 7
+        f = self.act(1,"finish",token=b["token"])["me"]
+        self.assertFalse(f["outcome"]["won"])
+        self.assertEqual(f["coins"],0)
+        self.assertEqual(load(self.db,2)["coins"],85)
+        self.assertNotIn("outcome",self.act(1,"dismiss",token=b["token"])["me"])
+        self.act(2,"sell")
+        self.act(2,"sow",crop="萝卜")
+        self.act(2,"water")
+        self.now += 70
+        with self.assertRaises(HTTPException):
+            self.act(1,"steal",target=2)
