@@ -15,22 +15,36 @@
   min-height: 44px;
   padding: 0;
   margin: 0;
-  border: 1px solid #c6deff40;
-  border-radius: var(--ui-control);
-  background: #172638e8;
-  color: #f1f7ff;
-  font: 500 24px/1 Arial, sans-serif;
-  text-align: center;
+  appearance: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--back-ink, #dceaff);
   text-decoration: none;
   vertical-align: middle;
   touch-action: manipulation;
   cursor: pointer;
-  transition: background-color .15s, border-color .15s;
+  transition: color .15s;
 }
-#root .site-back span { display:block; font:inherit; transform:translateY(-1px); }
-#root .site-back:hover { background: #254362; border-color: #8dbce5; }
-#root .site-back:active { background: #101e32; }
-#root .site-back:focus-visible { outline: 2px solid #89dafe; outline-offset: 3px; }
+.ff, .spire { --back-ink: #ffe2a0; }
+.shared-board { --back-ink: #95e9da; }
+#root .site-back svg {
+  display: block;
+  margin: 0;
+  filter: drop-shadow(0 1px 2px #08131d99);
+  transition: transform .16s ease;
+}
+@media (hover:hover) {
+  #root .site-back:hover { color: white; }
+  #root .site-back:hover svg { transform: translateX(-3px); }
+}
+#root .site-back:active svg { transform: scale(.88); }
+#root .site-back:focus-visible { outline: 2px solid #89dafe; outline-offset: -3px; }
+@media (prefers-reduced-motion:reduce) {
+  #root .site-back svg { transition:none; }
+  #root .site-back:is(:hover,:active) svg { transform:none; }
+}
 .site-back-corner {
   position: absolute;
   z-index: 1001;

@@ -261,5 +261,3 @@
   .guide-dashboard { gap: 9px; }
   .dashboard-tile { padding: 11px; min-height: 114px; }
 }
-
-@media(max-width:420px){ .guide-hero h1{font-size:clamp(21px,6.6vw,27px);letter-spacing:0} .guide-hero{padding-top:10px} }

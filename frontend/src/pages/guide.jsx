@@ -1,4 +1,3 @@
-import BackButton from "../components/BackButton";
 
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -116,7 +115,6 @@ export default function Guide() {
   visibleMenuItems.push({title:"肉鸽尖塔",icon:"🏯",desc:"自动交锋，集法宝闯二十层",path:"/tower",color:"#ffce85"});
   return (
     <div className="guide-page">
-      <BackButton corner to="/" label="返回首页" />
       <div className="glow glow-1" />
       <div className="glow glow-2" />
       <div className="glow glow-3" />
