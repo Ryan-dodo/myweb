@@ -21,7 +21,7 @@ import re
 from fastapi.responses import FileResponse, JSONResponse  # 新增 JSONResponse
 from pathlib import Path  # 新增 Path，用于处理跨平台路径
 from datetime import datetime  # 新增时间处理
-from openai import OpenAI
+import ai_chat
 from database import (
     init_database,
     create_user,
@@ -500,22 +500,11 @@ def upload_photo(request: Request, file: UploadFile = File(...), preview: Upload
 
 
 # ========================================
-# DeepSeek
-# ========================================
-
-DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY")
-
-client = OpenAI(
-    api_key=DEEPSEEK_API_KEY,
-    max_retries=0,
-    timeout=100,
-    base_url="https://api.deepseek.com",
-)
-
-
-# ========================================
 # AI 对话
 # ========================================
+
+assistant = ai_chat.Assistant(os.getenv("OPENAI_API_KEY","").strip(),os.getenv("DEEPSEEK_API_KEY"))
+
 
 def ai_account(request: Request):
     uid, _ = identity(request)
@@ -526,33 +515,40 @@ def ai_account(request: Request):
 
 @app.get("/api/ai/quota")
 def ai_status(request: Request):
-    return JSONResponse(ai_quota.quota(ai_account(request)), headers={"Cache-Control": "no-store"})
+    uid = ai_account(request)
+    return JSONResponse(dict(**ai_quota.quota(uid),account=uid,model=assistant.model if assistant.client else None),
+                        headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/ai/reset")
+def reset_ai(request: Request, data: dict):
+    uid = ai_account(request)
+    token = data.get("conversation")
+    if isinstance(token,str):
+        ai_chat.forget(uid,token)
+    return {"success":True}
 
 
 @app.post("/api/ai/chat")
-def ai_chat(request: Request, data: dict):
+def send_ai_message(request: Request, data: dict):
     uid = ai_account(request)
     message = data.get("message")
     if not isinstance(message, str) or not message.strip():
         raise HTTPException(400, "请输入有效消息")
     message = message.strip()
+    if not assistant.client:
+        raise HTTPException(503, "AI 服务尚未配置")
+    token = data.get("conversation","")
+    if not isinstance(token,str) or len(token)>64:
+        raise HTTPException(400,"对话编号错误")
+    if data.get("account",uid)!=uid or data.get("model",assistant.model)!=assistant.model:
+        raise HTTPException(409,"账号或模型已切换，请刷新页面")
+    previous = ai_chat.context(uid,token)
     day = ai_quota.quota(uid, len(message))
     try:
-        response = client.chat.completions.create(
-            model="deepseek-flash",
-            messages=[
-                {"role": "system", "content": "你是一个 helpful assistant。"},
-                {"role": "user", "content": message},
-            ],
-            max_tokens=1024,
-            reasoning_effort="high",
-            extra_body={"thinking": {"type": "enabled"}},
-            stream=False,
-        )
-        reply = response.choices[0].message.content
-        if not reply:
-            raise ValueError("Empty AI reply")
+        reply = assistant.answer(previous,message)
     except Exception:
         ai_quota.refund(uid, day, len(message))
         raise HTTPException(502, "AI 服务暂时不可用，本次未扣字数") from None
-    return {"success": True, "message": reply}
+    token = ai_chat.remember(uid,token,previous,message,reply)
+    return JSONResponse(dict(success=True,message=reply,conversation=token),headers={"Cache-Control":"no-store"})

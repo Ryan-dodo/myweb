@@ -8,6 +8,8 @@ import api from "@/api/axios";
 import "./ai.css";
 
 
+const welcome = [{id:1,role:"ai",content:"你好，有什么想聊的？可以接着上文提问。当前页面最多保留最近 5 轮上下文，闲置 30 分钟后失效。"}];
+
 export default function AI() {
 
   const navigate = useNavigate();
@@ -16,6 +18,23 @@ export default function AI() {
   const [error, setError] = useState("");
   const [wait, setWait] = useState(0);
   const version = useRef(0);
+  const conversation = useRef("");
+  const owner = useRef("");
+  const [messages,setMessages] = useState(welcome);
+  const [inputValue, setInputValue] = useState("");
+
+  const clearChat=useCallback(()=>{
+    conversation.current="";
+    setMessages(welcome);
+    setInputValue("");
+    setError("");
+  },[]);
+
+  function newChat(){
+    const token=conversation.current;
+    clearChat();
+    if(token)api.post("/api/ai/reset",{conversation:token}).catch(()=>{});
+  }
 
   const refresh = useCallback(async () => {
     const id = ++version.current;
@@ -23,12 +42,22 @@ export default function AI() {
       const data = await api.get("/api/ai/quota");
       if (id !== version.current) return;
       if (!Number.isInteger(data.remaining)) throw Error();
+      const key=data.account+"/"+data.model;
+      if(owner.current!==key){
+        if(owner.current)clearChat();
+        owner.current=key;
+      }
       setQuota(data);
       setWait(data.cooldown);
     } catch (err) {
-      if (id === version.current) setQuota(err.response?.status === 401 ? "guest" : "offline");
+      if (id !== version.current) return;
+      if(err.response?.status===401){
+        owner.current="";
+        clearChat();
+        setQuota("guest");
+      }else setQuota("offline");
     }
-  }, []);
+  }, [clearChat]);
 
   useEffect(() => {
     const onFocus = () => refresh();
@@ -48,16 +77,6 @@ export default function AI() {
     const timer = setTimeout(() => setWait(n => Math.max(0, n - 1)), 1000);
     return () => clearTimeout(timer);
   }, [wait]);
-
-  const [inputValue, setInputValue] = useState("");
-
-  const [messages, setMessages] = useState([
-    {
-      id: 1,
-      role: "ai",
-      content: "你好，我是 AI 助手。有什么可以帮助你的吗（暂不支持上下文）？",
-    },
-  ]);
 
   const [loading, setLoading] = useState(false);
 
@@ -88,21 +107,25 @@ export default function AI() {
 
   const text = inputValue.trim();
   const count = Array.from(text).length;
-  const canSend = !loading && !wait && count > 0 && count <= quota?.remaining;
+  const canSend = quota?.model!==null && !loading && !wait && count > 0 && count <= quota?.remaining;
 
   const handleSend = async () => {
     if (!canSend) return;
     setError("");
     setLoading(true);
     setWait(10);
+    const currentOwner=owner.current;
     const id = Date.now();
     setMessages(prev => [...prev, { id, role: "user", content: text }]);
     setInputValue("");
     try {
-      const data = await api.post("/api/ai/chat", { message: text }, { timeout: 120000 });
+      const data = await api.post("/api/ai/chat", { message: text, conversation:conversation.current, account:quota.account, model:quota.model }, { timeout: 120000 });
+      if(owner.current!==currentOwner)return;
       if (!data.success) throw Error();
+      conversation.current=data.conversation||"";
       setMessages(prev => [...prev, { id: id + 1, role: "ai", content: data.message }]);
     } catch (err) {
+      if(owner.current!==currentOwner)return;
       setMessages(prev => prev.filter(item => item.id !== id));
       setInputValue(text);
       setError(err.response?.data?.detail || "请求失败，请稍后重试");
@@ -161,12 +184,13 @@ export default function AI() {
             <h1>AI 助手</h1>
 
             <p>
-              Intelligent AI Assistant
+              {quota?.model==="gpt-6.2-sol"?"GPT-6.2 Sol · 低推理":quota?.model==="deepseek-flash"?"DeepSeek Flash":"AI 对话"}
             </p>
           </div>
 
         </div>
 
+        <button className="ai-new" disabled={loading} onClick={newChat}>＋ 新对话</button>
       </header>
 
 
@@ -300,7 +324,7 @@ export default function AI() {
           <div className="ai-input-tip">
             {quota === "guest" ? <button onClick={() => navigate("/?next=ai")}>登录后使用 AI 助手</button>
               : quota === "offline" ? <button onClick={refresh}>额度加载失败，点击重试</button>
-              : !quota ? "正在获取额度…" : <>
+              : !quota ? "正在获取额度…" : quota.model===null?"AI 服务尚未配置": <>
                 今日剩余 {quota.remaining} / {quota.limit} 字
                 {count > 0 && <span className={count > quota.remaining ? "ai-over" : ""}> · 本次 {count} 字{count > quota.remaining && "，超出额度"}</span>}
                 <br />每 10 秒可发送一次 · 北京时间 00:00 重置
