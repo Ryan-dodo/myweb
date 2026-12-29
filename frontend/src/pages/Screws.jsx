@@ -1,5 +1,6 @@
+import ScrewArt from "./ScrewArt";
 import BackButton from "../components/BackButton";
-import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { covers, poseAt } from "./platePhysics";
 import { paintPlate } from "./plateTexture";
 import { QuestionCircleOutlined, ReloadOutlined } from "@ant-design/icons";
@@ -66,8 +67,57 @@ function DizzyBolt() {
   </svg>;
 }
 
-export default function Screws() {
-  const [start,setStart] = useState(() => newGame());
+async function checkpoint(win){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),8000);
+  try{
+    const response=await fetch("/api/screws",{
+      cache:"no-store",signal:controller.signal,
+      ...(win?{method:"POST",keepalive:true,headers:{"Content-Type":"application/json"},body:JSON.stringify(win)}:{})
+    });
+    if(!response.ok)throw Error(response.status===401?"请登录原账号后重试":"进度同步失败");
+    const data=await response.json();
+    if(!Number.isSafeInteger(data.level)||data.level<1)throw Error("进度读取失败");
+    return data;
+  }finally{clearTimeout(timer)}
+}
+
+export default function Screws(){
+  const [profile,setProfile]=useState(null);
+  const [failed,fail]=useState(false);
+  const [attempt,retry]=useState(0);
+  useEffect(()=>{
+    let active=true;
+    checkpoint().then(data=>{if(active)setProfile(data)}).catch(()=>{if(active)fail(true)});
+    return ()=>{active=false};
+  },[attempt]);
+  if(!profile)return <main className="bolt-page"><div className="bolt-loading">
+    <BackButton />
+    {failed?<><p>暂时无法读取关卡</p>
+      <button onClick={()=>{fail(false);retry(n=>n+1)}}>重试</button>
+      <button onClick={()=>setProfile({uid:null,level:1})}>游客试玩</button></>:<p>正在读取关卡…</p>}
+  </div></main>;
+  return <Machine profile={profile}/>;
+}
+
+function Machine({profile}) {
+  const [start,setStart] = useState(() => newGame(profile.level));
+  const [saved,setSaved]=useState(profile.level);
+  const [error,setError]=useState("");
+  const [cheer,praise]=useState(null);
+  useEffect(()=>{
+    if(!cheer)return;
+    const timer=setTimeout(()=>praise(null),1750);
+    return ()=>clearTimeout(timer);
+  },[cheer]);
+  const save=useCallback(async level=>{
+    setError("");
+    if(!profile.uid){setSaved(level+1);return}
+    try{
+      const data=await checkpoint({uid:profile.uid,level});
+      setSaved(data.level);
+    }catch(e){setError(e.message==="请登录原账号后重试"?e.message:"关卡未保存，请重试")}
+  },[profile.uid]);
   const [game,setGame] = useState(start);
   const [panel,setPanel] = useState("");
   // Reserve slots synchronously. Only the tray presentation waits for arrivals.
@@ -81,7 +131,8 @@ export default function Screws() {
 
   function reset(next) {
     if (pending.current) return;
-    const fresh = next ? newGame(game.level + 1) : start;
+    const fresh = next ? newGame(saved) : start;
+    praise(null);
     current.current = fresh;
     setStart(fresh);
     setTray(fresh);
@@ -97,6 +148,11 @@ export default function Screws() {
     const next = take(board,bolt,frames,now,poses,!reduced);
     if (next === board) return;
     current.current = next;
+    if(next.result==="won")void save(board.level);
+    const rescued=board.idle.length===capacity-1&&frames.some(f=>f.boxes.some(b=>b?.count===3));
+    const cleared=board.idle.length>0&&!next.idle.length;
+    if(rescued||cleared)praise({id:next.removed.size,text:rescued&&cleared?"极限翻盘，闲置区全清！":
+      rescued?"只差一格就满了，漂亮救场！":"闲置区清空，干得漂亮！"});
     if (reduced && !pending.current) {
       setGame(next);
       setTray(next);
@@ -140,7 +196,7 @@ export default function Screws() {
         if (screen.current) setPanel("result");
       }
     }).finally(()=>{ pending.current--; });
-  },[]);
+  },[save]);
 
   return <main className="bolt-page" ref={screen}>
     <section className="bolt-machine">
@@ -168,18 +224,23 @@ export default function Screws() {
       <Board key={game.level} game={game} panel={panel} remove={remove} />
       <p role="status">{danger ? "只剩 1 个空位，优先拆盒子对应的颜色" : "点击露出的螺丝 · 同色装满 3 颗自动换盒"}</p>
     </section>
+    {cheer&&<div role="status" className="bolt-cheer" key={cheer.id}>★ {cheer.text}</div>}
     {panel && <div className="bolt-overlay">
+      {game.result==="won"?<ScrewArt level={game.level}
+        notice={!profile.uid?"游客模式 · 登录后可保存关卡":error||(saved>game.level?"已保存至第 "+saved+" 关":"正在保存关卡…")}
+        retry={error?()=>save(game.level):null}
+        next={saved>game.level?()=>reset(true):null}/>:
       <section className={game.result==="lost"?"bolt-lost":undefined} role="dialog" aria-modal="true" aria-labelledby="bolt-title">
         {game.result==="lost" && <>
           <DizzyBolt />
           <div className="bolt-score">第 {game.level} 关 · 已拆 {game.removed.size} / {game.paint.length} 颗</div>
         </>}
-        <h2 id="bolt-title">{game.result==="won"?"全部拆完！":game.result?"闲置区已满":panel==="help"?"玩法说明":"重新开始？"}</h2>
-        <p>{game.result==="won"?"所有螺丝都已收好，挑战下一关吧。":game.result?"挤不下啦，我的螺丝都晕了！":
-          panel==="help"?"点击没有被遮挡的螺丝，拆掉 4 块和 9 块时会出现新零件。只剩一颗时部件会绕它摆动，撞到同层零件会弹开，拆空后会掉落。同色螺丝装满 3 颗后换盒。没有对应盒子的螺丝会暂存，匹配新盒时自动转入。闲置区放满 5 颗就会失败。":"本关将恢复到初始布局。"}</p>
+        <h2 id="bolt-title">{game.result?"闲置区已满":panel==="help"?"玩法说明":"重新开始？"}</h2>
+        <p>{game.result?"挤不下啦，我的螺丝都晕了！":
+          panel==="help"?"点击没有被遮挡的螺丝，拆掉 4 块和 9 块时会出现新零件。只剩一颗时部件会绕它摆动，撞到同层零件会弹开，拆空后会掉落。同色螺丝装满 3 颗后换盒。没有对应盒子的螺丝会暂存，匹配新盒时自动转入。闲置区放满 5 颗就会失败。通关后可长按发射螺丝拼画。登录账号自动保存关卡，游客进度仅限本次游玩。":"本关将恢复到初始布局。"}</p>
         {!game.result && <button onClick={()=>setPanel("")}>继续游戏</button>}
-        {(game.result || panel==="restart") && <button onClick={()=>reset(game.result==="won")}>{game.result==="won"?"下一关":"重新挑战"}</button>}
-      </section>
+        {(game.result || panel==="restart") && <button onClick={()=>reset(false)}>重新挑战</button>}
+      </section>}
     </div>}
   </main>;
 }

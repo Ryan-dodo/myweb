@@ -98,3 +98,21 @@
 @media(max-width:520px) {
   .bolt-machine {margin:0 auto auto;padding-top:12px}
 }
+.bolt-page .bolt-art{width:min(92vw,390px);padding:20px;max-height:96dvh;overflow:auto;background:radial-gradient(ellipse at top,#294a65,#102035 80%);box-shadow:0 24px 70px #020b1aaa}
+.bolt-art h2{margin-top:4px}
+.art-grid{width:min(100%,36vh);aspect-ratio:1;display:grid;grid-template:repeat(13,1fr)/repeat(13,1fr);margin:16px auto;background:radial-gradient(circle,#2a465e 14%,transparent 17%) center/7.6923% 7.6923%,#0d1c30;border-radius:12px;box-shadow:inset 0 3px 8px #0006,0 0 0 1px #ffffff14}
+.art-grid i{position:relative;background:#294057;border-radius:50%;box-shadow:inset 0 2px 4px #071622;margin:6%}
+.art-grid .bolt-head{z-index:1}
+.art-grid .bolt-head{animation:art-shot .25s cubic-bezier(.16,.64,.31,1) both}
+@keyframes art-shot{from{transform:translate(calc(var(--dx) / .88),calc(var(--dy) / .88)) rotate(-300deg) scale(.6)}85%{transform:scale(1.16)}to{transform:none}}
+.art-meter{font-size:14px;color:#e7f2ff;font-variant-numeric:tabular-nums}
+.bolt-art small{display:block;color:#adc7db;margin:8px 0 0}
+.bolt-art button.art-fire,.bolt-art button.art-next{width:92%;height:48px;background:linear-gradient(#9bf7db,#50d3be);box-shadow:0 4px #278b85;color:#092b39;font-size:17px;font-weight:800;touch-action:none;-webkit-touch-callout:none}
+.bolt-art button.art-fire:active{transform:translateY(3px);box-shadow:0 1px #278b85}
+.bolt-art button.art-skip{width:100%;margin:4px 0 0;background:transparent;border:0;color:#c6deee;font-size:13px}
+.bolt-art button:disabled{opacity:.5}
+.bolt-cheer{position:fixed;left:50%;top:26%;z-index:70;pointer-events:none;white-space:nowrap;border-radius:18px;color:#132b40;background:linear-gradient(#fff8bf,#ffce58);font-weight:800;padding:9px 18px;box-shadow:0 6px 22px #09112866;animation:bolt-cheer 1.75s both}
+@keyframes bolt-cheer{0%{transform:translate(-50%,8px) scale(.75);opacity:0}14%,78%{opacity:1;transform:translate(-50%,-6px)}100%{transform:translate(-50%,-25px);opacity:0}}
+.bolt-loading{margin:auto}
+.bolt-loading button{width:auto;padding:0 12px;font-size:15px;margin:4px}
+@media(prefers-reduced-motion:reduce){.bolt-cheer{animation:none;transform:translateX(-50%)}}

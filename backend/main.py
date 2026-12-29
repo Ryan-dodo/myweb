@@ -1,3 +1,4 @@
+import screws
 import board
 import invites
 import asyncio
@@ -44,6 +45,7 @@ async def lifespan(app):
     initialize_farm()
     activity.cleanup()
     board.initialize()
+    screws.initialize()
     task = asyncio.create_task(activity.sweep())
     snapshots = asyncio.create_task(board.maintain())
     try:
@@ -62,6 +64,7 @@ app.include_router(router)
 app.include_router(farm_router)
 app.include_router(activity.router)
 app.include_router(board.router)
+app.include_router(screws.router)
 app.include_router(invites.router)
 
 
