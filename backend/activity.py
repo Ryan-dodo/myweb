@@ -1,5 +1,7 @@
 """Public page visits with server-verified account names. Never store URLs, user IDs or IPs."""
 import asyncio
+import json
+from itertools import groupby
 import board
 import logging
 import sqlite3
@@ -24,12 +26,36 @@ _lock = Lock()
 _limits = {}
 
 
+def migrate(db):
+    # NULL marks an anonymous visit. For accounts, keep the newest visit
+    # in the original columns and earlier visits in chronological order.
+    db.execute("ALTER TABLE visits ADD COLUMN earlier TEXT")
+    rows = db.execute("SELECT id,ts,who,page FROM visits ORDER BY id").fetchall()
+    for name, group in groupby(rows, key=lambda r:r[2]):
+        if name == "访客":
+            continue
+        visits = list(group)
+        prior = [[r[1],r[3]] for r in visits[:-1]]
+        db.execute("UPDATE visits SET earlier=? WHERE id=?",
+                   (json.dumps(prior,ensure_ascii=False,separators=(",",":")),visits[-1][0]))
+        db.execute("DELETE FROM visits WHERE id>=? AND id<?",(visits[0][0],visits[-1][0]))
+
+
 def cleanup():
     with closing(sqlite3.connect(DB)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
         db.execute("""CREATE TABLE IF NOT EXISTS visits(
             id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, who TEXT, page TEXT)""")
         db.execute("CREATE INDEX IF NOT EXISTS visit_time ON visits(ts)")
-        db.execute("DELETE FROM visits WHERE ts <= ?", (int(time.time()) - WEEK,))
+        cutoff = int(time.time()) - WEEK
+        db.execute("DELETE FROM visits WHERE ts <= ?", (cutoff,))
+        if "earlier" not in {r[1] for r in db.execute("PRAGMA table_info(visits)")}:
+            migrate(db)
+        # A streak can straddle the retention boundary.
+        for key, raw in db.execute("SELECT id,earlier FROM visits WHERE json_extract(earlier,'$[0][0]')<=?",(cutoff,)).fetchall():
+            keep = [v for v in json.loads(raw) if v[0]>cutoff]
+            db.execute("UPDATE visits SET earlier=? WHERE id=?",
+                       (json.dumps(keep,ensure_ascii=False,separators=(",",":")),key))
 
 
 async def sweep():
@@ -69,14 +95,33 @@ def record(visit: Visit, request: Request):
     if visit.page == "/board":
         board.enter(who)
     with closing(sqlite3.connect(DB)) as db, db:
-        db.execute("INSERT INTO visits(ts,who,page) VALUES(?,?,?)", (now, who, page))
+        db.execute("BEGIN IMMEDIATE")
+        now = int(time.time())
+        if uid:
+            changed = db.execute("""UPDATE visits SET earlier=json_insert(earlier,'$[#]',json_array(ts,page)),
+                ts=?, page=? WHERE id=(SELECT max(id) FROM visits) AND who=?
+                AND earlier IS NOT NULL AND ts>?""", (now,page,who,now-WEEK))
+            if changed.rowcount:
+                return
+        db.execute("INSERT INTO visits(ts,who,page,earlier) VALUES(?,?,?,?)",
+                   (now,who,page,"[]" if uid else None))
 
 
 @router.get("/api/activity")
 def feed(response: Response, before: int = Query(2**63-1, gt=0, le=2**63-1)):
     response.headers["Cache-Control"] = "no-store"
+    cutoff = int(time.time()) - WEEK
     with closing(sqlite3.connect(DB)) as db:
         db.row_factory = sqlite3.Row
         rows = db.execute("""SELECT * FROM visits WHERE id < ? AND ts > ?
-            ORDER BY id DESC LIMIT 41""", (before, int(time.time()) - WEEK)).fetchall()
-    return {"items": [dict(row) for row in rows[:40]], "more": len(rows) > 40}
+            ORDER BY id DESC LIMIT 41""", (before, cutoff)).fetchall()
+    items = []
+    for row in rows[:40]:
+        item = dict(row)
+        raw = item.pop("earlier")
+        if raw:
+            earlier = [v for v in reversed(json.loads(raw)) if v[0]>cutoff]
+            if earlier:
+                item["earlier"] = earlier
+        items.append(item)
+    return {"items":items, "more":len(rows)>40}

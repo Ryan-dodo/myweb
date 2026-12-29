@@ -51,3 +51,30 @@ class ActivityTests(unittest.TestCase):
             a.cleanup()
             with closing(sqlite3.connect(a.DB)) as db:
                 self.assertEqual(db.execute("SELECT count(*) FROM visits").fetchone()[0], 0)
+
+    def test_streak_boundary(self):
+        with patch.object(a,"identity",return_value=(1234,False)), patch("activity.time.time",return_value=1000000) as clock:
+            for page in ("/guide","/dice","/dice"):
+                clock.return_value += 1
+                a.record(a.Visit(page=page),self.request)
+            items = a.feed(Response(),999)["items"]
+            self.assertEqual(len(items),1)
+            self.assertEqual(items[0]["earlier"],[[1000002,"摇骰子"],[1000001,"导航页"]])
+            clock.return_value = 1000001+a.WEEK
+            self.assertEqual(a.feed(Response(),999)["items"][0]["earlier"],[[1000002,"摇骰子"]])
+            a.cleanup()
+            with closing(sqlite3.connect(a.DB)) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM visits").fetchone()[0],1)
+                self.assertNotIn("导航页",db.execute("SELECT earlier FROM visits").fetchone()[0])
+
+    def test_legacy_and_interruption(self):
+        with closing(sqlite3.connect(a.DB)) as db, db:
+            db.execute("DROP TABLE visits")
+            db.execute("CREATE TABLE visits(id INTEGER PRIMARY KEY AUTOINCREMENT,ts INTEGER,who TEXT,page TEXT)")
+            for who in ("Ryan","Ryan","A","Ryan","访客","访客"):
+                db.execute("INSERT INTO visits(ts,who,page) VALUES(?,?,?)",(int(a.time.time()),who,"导航页"))
+        a.cleanup()
+        a.cleanup()
+        rows = a.feed(Response(),999)["items"]
+        self.assertEqual([r["id"] for r in rows],[6,5,4,3,2])
+        self.assertEqual(len(rows[-1]["earlier"]),1)

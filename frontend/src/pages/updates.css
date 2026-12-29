@@ -23,3 +23,7 @@
 .preferences [role=status]{color:#94e9cc;margin-top:18px}
 
 @media(max-width:650px){.updates section{padding:12px 14px 50px}.activity a+button{min-height:44px}}
+.activity summary{color:#91e3cf;cursor:pointer;font-size:14px;padding:5px 0}
+.activity ol{margin:6px 0 0;padding:6px 12px;background:#11253b;border-radius:var(--ui-control);list-style:none;max-height:260px;overflow:auto}
+.activity li{color:#e6f1ff;font-size:14px;padding:5px 0}
+.activity li time{color:#abc3d9;margin-right:8px;font-size:13px}
