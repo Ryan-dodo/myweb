@@ -167,7 +167,7 @@ function connect(canvas,status){
 
 const clock=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false});
 
-function SharedLog({session,status}){
+function BoardLayout({session,status,children}){
   const [feed,setFeed]=useState(null);
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState("");
@@ -204,21 +204,24 @@ function SharedLog({session,status}){
         body:JSON.stringify({action,seq})});
       const data=await res.json();
       setNote(res.ok?(action==="undo"?"已恢复原画，保留新增笔画。":"已清空共享画板。"):data.detail||"操作失败");
-    }catch{setNote("暂时无法确认结果，请检查同步状态。")}
+    }catch{setNote("暂时无法确认结果，请刷新查看。")}
     finally{
       await Promise.all([refresh(),session.current?.pull()]);
       setBusy(false);
     }
   }
   return <>
+    <header><BackButton /><h1>自由画板</h1>
     <div className="board-actions">
-      <small role="status">{note||"所有人共用 · 自动保存"}</small>
       {!feed?<button onClick={refresh}>刷新动态</button>:
         !feed.loggedIn?<Link to="/?next=board">登录后可清空</Link>:
         feed.remaining>0?<button disabled={busy||!feed.undo} onClick={()=>apply("undo")}>
-          {feed.undo?"撤回清空":"暂不可清空"} · {feed.remaining}s</button>:
+          {feed.undo?"撤回清空":"冷却中"} {feed.remaining}s</button>:
         <button disabled={busy||status!=="已同步"} onClick={()=>apply("clear")}>一键清空</button>}
     </div>
+    </header>
+    {children}
+    <div role="status" className="board-note">{/失败|中断/.test(status)?status:note}</div>
     <aside className="board-log">
       <h2>画板动态 <small>公开 · 北京时间</small></h2>
       <p>记录进入与绘画操作，保留近 7 天内最新 100 条。</p>
@@ -244,7 +247,7 @@ export default function Board(){
     return ()=>board.close();
   },[]);
   return <main className="shared-board"><section>
-    <header><BackButton /><h1>自由画板</h1><small>{status}</small></header>
+    <BoardLayout session={session} status={status}>
     <canvas width="1024" height="1024" ref={canvas} aria-label="公共画布"
       onPointerDown={e=>session.current.start(e,erase?"#ffffff":color,size)}
       onPointerMove={e=>session.current.move(e)}
@@ -260,6 +263,6 @@ export default function Board(){
         <span>{size}</span>
       </div>
     </footer>
-    <SharedLog session={session} status={status}/>
+    </BoardLayout>
   </section></main>;
 }

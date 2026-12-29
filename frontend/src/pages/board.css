@@ -14,13 +14,14 @@
 .shared-board input{width:0;min-width:42px;flex:1;accent-color:#9fe4ff;margin-left:8px}
 .shared-board span{min-width:22px}
 .shared-board p{text-align:center;font-size:13px;color:#9fb6d1}
-.shared-board section{width:min(94vw,780px,max(320px,100dvh - 300px))}
-.shared-board .board-actions,.board-log {max-width:500px;margin:12px auto}
+.board-actions{justify-self:end}
+.board-log{max-width:500px;margin:12px auto}
 .board-actions,.board-log h2,.board-log li{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .board-actions button,.board-actions a{flex:none;font-size:14px}
-.board-actions button{color:#ffcfaa;background:#3b3037;min-height:42px}
+.shared-board .board-actions button{color:#ffcfaa;background:#3b3037;min-height:40px;padding:7px 9px}
 .board-actions button:disabled{opacity:.65;cursor:default}
-.board-actions small{text-align:left}
+.board-note:not(:empty){text-align:center;margin-top:10px;color:#ffddab}
+@media(max-width:370px){.shared-board .board-actions button{font-size:12px;padding:6px}}
 .board-log{padding:16px;border:1px solid #354760;background:#152338;border-radius:var(--ui-panel)}
 .board-log h2{margin:0;font:600 17px/1.4 system-ui;color:#f3f7ff}
 .board-log h2 small{font:12px system-ui}
