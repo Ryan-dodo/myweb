@@ -138,6 +138,11 @@ class ChatAvatar(Base):
     icon = Column(String(80), nullable=False)
 
 
+class FarmGift(Base):
+    __tablename__ = "farm_gifts"
+    uid = Column(Integer, primary_key=True)
+
+
 class ChatPhoto(Base):
     __tablename__ = "chat_photos"
     uid = Column(Integer, primary_key=True)
@@ -162,7 +167,8 @@ def init_database():
 def create_user(
     username: str,
     password_hash: str,
-    invite_code: str = None
+    invite_code: str = None,
+    *, farm_gift=False
 ):
     """
     创建新用户。
@@ -192,6 +198,9 @@ def create_user(
         )
 
         session.add(new_user)
+        if farm_gift:
+            session.flush()
+            session.add(FarmGift(uid=new_user.id))
         session.commit()
         session.refresh(new_user)
 

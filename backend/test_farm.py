@@ -41,6 +41,62 @@ class FarmTest(unittest.TestCase):
         self.act(2,"view",entering=True)
         self.assertEqual([n["id"] for n in listing()], [2,3,-1])
 
+    def test_welcome_gift(self):
+        self.db.executescript("INSERT INTO users VALUES(3,'C'),(4,'D'); INSERT INTO farm_gifts VALUES(3),(4);")
+        self.assertTrue(self.act(3,"view")["gift"])
+        f = self.act(3,"adopt")["me"]
+        self.assertEqual((f["coins"],f["pet"]["level"],f["pet"]["waiting"]),(888,6,True))
+        self.assertFalse(self.db.execute("SELECT 1 FROM farm_gifts WHERE uid=3").fetchone())
+        with self.assertRaises(HTTPException):
+            self.act(3,"adopt")
+        self.now += 10*DAY
+        self.assertEqual(self.act(3,"feed")["me"]["pet"]["level"],6)
+        self.assertEqual(self.act(3,"switch",dog=2)["me"]["pet"]["level"],1)
+        self.act(4,"adopt")
+        self.assertEqual(self.act(4,"switch",dog=2)["me"]["pet"]["level"],1)
+        self.assertEqual(self.act(4,"feed")["me"]["pet"]["level"],1)
+        self.assertEqual(self.act(1,"view")["me"]["coins"],100)
+
+    def test_playdate_and_bond(self):
+        with self.assertRaises(HTTPException):
+            self.act(1,"rename",nickname="   ")
+        self.act(1,"rename",nickname="可乐")
+        for _ in range(5):
+            self.act(1,"pat")
+        with self.assertRaises(HTTPException):
+            self.act(1,"pat")
+        self.act(1,"playdate",target=2)
+        self.assertEqual(self.act(2,"view")["me"]["guest"]["name"],"可乐")
+        self.assertGreaterEqual(self.act(2,"view")["me"]["pet"]["bond"],3)
+        self.now += 600
+        self.assertNotIn("guest",self.act(2,"view")["me"])
+        with self.assertRaises(HTTPException):
+            self.act(1,"playdate",target=2)
+        self.now += DAY
+        self.assertEqual(self.act(1,"pat")["me"]["social"]["pats"],1)
+        self.act(1,"playdate",target=2)
+
+    def test_neighbor_help(self):
+        self.act(2,"open_sow",crop="萝卜")
+        self.assertEqual(self.act(1,"water_friend",target=2)["me"]["coins"],102)
+        with self.assertRaises(HTTPException):
+            self.act(1,"bath",target=2)
+        self.db.executescript("INSERT INTO users VALUES(3,'C')")
+        self.act(3,"adopt")
+        self.act(3,"weed",target=2)
+        self.assertEqual(load(self.db,2)["plots"][0]["ready"],self.now+48)
+        self.act(2,"feed")
+        self.now += DAY
+        self.assertEqual(self.act(1,"feed_friend",target=2)["me"]["coins"],92)
+        self.assertEqual(load(self.db,2)["fed"],self.now)
+        self.act(3,"guard",target=2)
+        self.assertTrue(self.act(2,"view")["me"]["pet"]["guarded"])
+        self.now += DAY
+        self.act(1,"bath",target=2)
+        self.assertFalse(self.act(2,"view")["me"]["pet"]["guarded"])
+        with self.assertRaises(HTTPException):
+            self.act(1,"playdate",target=1)
+
     def plant(self, i):
         self.act(2, "open", plot=i)
         self.act(2, "plant", plot=i, crop="萝卜")

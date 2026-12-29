@@ -110,7 +110,50 @@ function Battle({fight,pet,offset,run,busy,note}){
   </section></div>;
 }
 
+const gifts={"粘人":"抚摸","贪吃":"喂食","活泼":"串门","热心":"互助","爱干净":"洗澡"};
+const helpLabels={water_friend:"💧 浇水 +2 金",weed:"🌱 除草 +3 金",feed_friend:"🍖 喂食 −10 金",bath:"🫧 洗澡",guard:"🛡️ 看家 1 小时"};
+
+function Puppy({me,visit,now,run,busy}){
+  const [name,edit]=useState(me.pet.nickname||"");
+  const pet=visit?.pet||me.pet;
+  const daily=me.social;
+  const title=pet.bond>=100?"一生挚友":pet.bond>=60?"形影不离":pet.bond>=20?"好伙伴":"初相识";
+  const playing=me.away_until>now;
+  const played=daily.trips.includes(visit?.id);
+  const helped=daily.helped.includes(visit?.id);
+  const guest=(visit||me).guest;
+  const call=action=>run(action,{target:visit.id});
+  return <section className="ff-card ff-puppy">
+    <div className="ff-row">
+      <h3>{pet.nickname||pups[pet.dog]} {pet.guarded?"🛡️":""}</h3>
+      <b>♥ 亲密度 {pet.bond}/100</b>
+    </div>
+    <progress value={pet.bond} max="100"/>
+    <p>{title} · {pet.trait?pet.trait+" · "+gifts[pet.trait]+"获得双倍亲密度":pups[pet.dog]}{pet.guarded?" · 看家保护中":""}</p>
+    {guest?.until>now&&<p>🐾 {guest.name}正在这里玩，还剩 {duration(guest.until-now)}</p>}
+    {visit?<>
+      <button className="ff-trip" disabled={busy||playing||played||daily.trips.length>=5} onClick={()=>call("playdate")}>
+        {playing?"串门中 · "+duration(me.away_until-now):played?"今天来玩过啦":"派小狗串门 · "+daily.trips.length+"/5"}
+      </button>
+      <h4>{helped?"今天已帮助这家":"帮邻居一把 · "+daily.helped.length+"/5"}</h4>
+      {!helped&&<div className="ff-helps">{visit.help.map(action=>
+        <button key={action} disabled={busy||daily.helped.length>=5||(action==="feed_friend"&&me.coins<10)}
+          onClick={()=>call(action)}>{helpLabels[action]}</button>)}</div>}
+    </>:<>
+      <div className="ff-row">
+        <input aria-label="小狗名字" value={name} onChange={e=>edit(e.target.value)} maxLength={10} placeholder="给小狗取个名字"/>
+        <button disabled={busy||!name.trim()||name.trim()===me.pet.nickname} onClick={()=>run("rename",{nickname:name})}>保存名字</button>
+      </div>
+      <button className="ff-trip" disabled={busy||daily.pats>=5} onClick={()=>run("pat")}>
+        {daily.pats>=5?"今天摸够啦，明天再来":"🖐 摸摸脑袋 · "+daily.pats+"/5"}
+      </button>
+      {playing&&<p>正在邻居家玩，{duration(me.away_until-now)} 后回来。看家能力不变。</p>}
+    </>}
+  </section>;
+}
+
 export default function Farm(){
+  const [interact,showPet]=useState(false);
   const [pick,select]=useState(0),[changing,change]=useState(false);
   const [manual,setManual]=useState(false);
   const [data,setData]=useState(null), [note,notify]=useState(""), [busy,setBusy]=useState(false);
@@ -152,6 +195,7 @@ export default function Farm(){
       if(!background)arm(false);
       if(action==="read_updates")setHistory(false);
       if(action==="switch")change(false);
+      if(action==="visit"||action==="view"){showPet(false);setManual(false);change(false)}
     }catch(e){if(!controller.signal.aborted)notify(e instanceof SyntaxError?"农场暂时不可用":e.message);}
     finally{
       clearTimeout(timer);
@@ -186,6 +230,8 @@ export default function Farm(){
   const unread=me ? Math.max(0,news.length-(me.farm_seen??news.length-1)) : 0;
   const showNews=!closed&&me&&!visit&&!fight&&!me.outcome&&!events.length&&news.length>0&&(showHistory||unread>0);
   const pet=visit?.pet||me?.pet;
+  const guest=(visit||me)?.guest;
+  const petMenu=!!(pet&&me?.social&&(!visit||visit.help));
   const view=(target=0)=>run("view",{target});
   const neighbors=data?.neighbors||[];
   const inactive=neighbors.filter(n=>n.inactive);
@@ -207,8 +253,8 @@ export default function Farm(){
     <div className="ff-tools">
       {me&&!visit&&data.reward>0&&<button disabled={busy||me.day===me.signed} onClick={()=>run("checkin")}>
         {me.day===me.signed?"已签到":"签到 +"+data.reward}<small>连签 {me.streak??0} 天</small></button>}
-      <button aria-expanded={manual} onClick={()=>{change(false);setManual(!manual);}}>农场手册</button>
-      {me&&!visit&&<button disabled={busy} aria-expanded={changing} onClick={()=>{setManual(false);select(pet.dog??0);change(!changing);}}>换灵宠</button>}
+      <button aria-expanded={manual} onClick={()=>{showPet(false);change(false);setManual(!manual);}}>农场手册</button>
+      {me&&!visit&&<button disabled={busy} aria-expanded={changing} onClick={()=>{showPet(false);setManual(false);select(pet.dog??0);change(!changing);}}>换灵宠</button>}
       {me&&!visit&&news.length>0&&<button onClick={()=>{setClosed(false);setHistory(true);}}>更新记录</button>}
     </div>
     {manual&&<section className="ff-card ff-manual">
@@ -220,7 +266,11 @@ export default function Farm(){
         </tr>)}</tbody></table>}
       <h3>灵宠成长</h3>
       <p>首次喂食后开始成长，离线也有效。喂食后 24 小时内正常成长，之后降至 30%，满三天暂停。</p>
-      <p>5 级进入青年，13 级成年，最快十年升到 100 级。随时可更换灵宠，降 5 级，最低保留 1 级。</p>
+      <p>5 级进入青年，13 级成年。从 1 级起最快十年升到 100 级。随时可更换灵宠，降 5 级，最低保留 1 级。</p>
+      <h3>灵宠互动</h3>
+      <p>点击小狗取名或摸摸脑袋，每天可抚摸 5 次。抚摸、喂食、帮忙各加 2 点亲密度，串门双方各加 3 点，上限 100。不同性格有专属双倍互动。亲密度达到 20、60、100 时解锁新称号。</p>
+      <p>去邻居家点小狗即可串门或互助。串门持续 10 分钟，可以一起玩或挖到金币，不影响防守。串门和互助每天各 5 次，每家各一次。</p>
+      <p>浇水和除草自动选择第一块适合的地，除草缩短剩余时间 20%。可以花 10 金币喂饥饿的小狗，首次喂食留给主人。洗澡增加对方亲密度，看家让对方一小时内防守胜率提升 3 个百分点。</p>
       <h3>签到与串门</h3>
       <p>首日签到领 20 金币，连续每天多领 2 金币，第 7 天起每天 32 金币。漏签后从头计算。签到、偷菜和主动对决次数在北京时间零点刷新。</p>
       <p>拜访不会触发对决。偷菜只争作物，每块地每天限试一次，失败或换种也不重置。每茬最多被偷成功一次。</p>
@@ -229,11 +279,17 @@ export default function Farm(){
       <p>等级差决定基础胜率。左右拖动小狗接食物，每个增加 1.5 个百分点，合计向下取整，单场最多增加 15 个百分点。</p>
       <button onClick={()=>setManual(false)}>收起手册</button>
     </section>}
+    {data?.gift&&!me&&<div className="ff-gift"><b>🎁 新手大礼包</b> 888 金币 · 小狗直升 6 级</div>}
     <section className="ff-sky">
-
-      <Dog stage={pet?.stage} dog={pet?.dog??pick}/>
+      {petMenu?<button className="ff-friend" aria-expanded={interact} onClick={()=>{
+        setManual(false);change(false);showPet(!interact);
+      }}>
+        <Dog key={me.social.pats} stage={pet.stage} dog={pet.dog}/>
+        <span>{interact?"收起互动":visit?"串门与互助":"摸摸我"} {pet.bond>0?"♥ "+pet.bond:""}</span>
+      </button>:<Dog stage={data?.gift?"青年":pet?.stage} dog={pet?.dog??pick}/>}
+      {guest?.until>now&&<div className="ff-guest"><Dog stage={guest.stage} dog={guest.dog}/><span>{guest.name}来啦</span></div>}
       <div className="ff-info">
-        <small>{visit?visit.name+" 的农场":me?pups[pet.dog??0]:"欢迎来到风铃谷"}</small>
+        <small>{visit?visit.name+" 的农场":me?pet.nickname||pups[pet.dog??0]:"欢迎来到风铃谷"}</small>
         <h2>{pet?pet.stage+" · Lv."+pet.level:"领养第一只灵宠"}</h2>
         {pet?<><progress value={pet.progress} max="100"/>
         <div>{pet.level===100?"已满级":pet.remaining==null?"":"升级还需 "+duration(pet.remaining)+" 成长"}</div>
@@ -241,13 +297,14 @@ export default function Farm(){
         {visit?<button onClick={()=>view()}>回我的农场</button>:
         <button disabled={busy||(!pet.waiting&&now-me.fed<3600)} onClick={()=>run("feed")}>
           {pet.waiting?"首次喂食 · 10 金":now-me.fed<3600?"刚吃饱啦":"买饲料并喂食 · 10 金"}</button>}</>:
-        data?.login?<Link to="/?next=farm">登录后领取 →</Link>:<button disabled={busy||!data} onClick={()=>run("adopt",{dog:pick})}>{data?"领取小狗和 100 金币":note?"请点击上方刷新":"正在进村…"}</button>}
+        data?.login?<Link to="/?next=farm">登录后领取 →</Link>:<button disabled={busy||!data} onClick={()=>run("adopt",{dog:pick})}>{data?data.gift?"领取 6 级小狗和 888 金币":"领取小狗和 100 金币":note?"请点击上方刷新":"正在进村…"}</button>}
       </div>
     </section>
+    {interact&&petMenu&&<Puppy key={visit?.id||"home"} me={me} visit={visit} now={now} run={run} busy={busy}/>}
     {data&&!data.login&&!visit&&(!me||changing)&&<section className="ff-card ff-select">
         <h3>{me?"更换灵宠":"开服领养 · 挑选你的小狗"}</h3>
         <div className="ff-picks">{pups.map((name,i)=><button key={name} aria-pressed={pick===i} onClick={()=>select(i)}>
-          <Dog dog={i} stage={me?(pet.level<10?"幼年":pet.level<18?"青年":"成年"):"幼年"}/>{name}
+          <Dog dog={i} stage={me?(pet.level<5?"幼年":pet.level<13?"青年":"成年"):data.gift?"青年":"幼年"}/>{name}
         </button>)}</div>
         {me?<><p>更换为{pups[pick]}后，等级从 {pet.level} 变为 {Math.max(1,pet.level-5)}，饱腹状态保持不变。</p>
           <div className="ff-row"><button onClick={()=>change(false)}>取消</button>

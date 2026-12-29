@@ -129,7 +129,7 @@ def register(data: dict):
 
     if invite_code == "A001":
         return {"success": False, "message": "管理员权限不能通过公开注册申请"}
-    create_user(username,encode_password(password),invite_code)
+    create_user(username,encode_password(password),invite_code,farm_gift=True)
 
     print("注册成功")
     # print("用户ID：", user_id)

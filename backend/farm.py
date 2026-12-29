@@ -67,6 +67,7 @@ def season():
 class Move(BaseModel):
     action: str = "view"
     entering: bool = False
+    nickname: str = Field("", max_length=40)
     target: int = Field(0, ge=NPC, le=2**53)
     plot: int = Field(0, ge=0, le=len(LAND)-1)
     dog: int = Field(0, ge=0, le=4, strict=True)
@@ -112,7 +113,8 @@ def pet(f, now):
     level = bisect_right(marks, xp)
     remaining = marks[level]-xp if level < 100 else 0
     progress = 1-remaining/(marks[level]-marks[level-1]) if level < 100 else 1
-    return dict(dog=f.get("dog", 0), level=level, progress=round(progress*100, 2), remaining=remaining,
+    return dict(nickname=f.get("nickname",""), trait=f.get("trait",""), bond=f.get("bond",0),
+                guarded=f.get("guard_until",0)>now, dog=f.get("dog", 0), level=level, progress=round(progress*100, 2), remaining=remaining,
                 stage="幼年" if level < 5 else "青年" if level < 13 else "成年",
                 waiting=waiting, speed=0 if waiting else 100 if age < DAY else 30 if age < 3*DAY else 0)
 
@@ -183,6 +185,110 @@ def visitor(db, uid):
     return db.execute("SELECT username FROM users WHERE id=?", (uid,)).fetchone()[0]
 
 
+# Traits change bonding rewards, never the owner's existing level or combat odds.
+TRAITS = {"粘人":"抚摸", "贪吃":"喂食", "活泼":"串门", "热心":"互助", "爱干净":"洗澡"}
+HELP = ("water_friend", "weed", "feed_friend", "bath", "guard")
+SOCIAL = ("rename", "pat", "playdate", *HELP)
+
+
+def bond(f, activity, amount=2):
+    before = f.get("bond", 0)
+    f["bond"] = min(100, before+amount*(2 if TRAITS.get(f.get("trait")) == activity else 1))
+    return f["bond"]-before
+
+
+def daily_social(f, day):
+    if f.get("social", {}).get("day") != day:
+        f["social"] = dict(day=day, pats=0, trips=[], helped=[])
+    return f["social"]
+
+
+def help_options(other, now):
+    actions = ["bath"]
+    if any(p and "ready" not in p for p in other["plots"]):
+        actions.append("water_friend")
+    if any(p and p.get("ready",0)>now and not p.get("weeded") for p in other["plots"]):
+        actions.append("weed")
+    if not other.get("first_meal") and now-other["fed"]>=DAY:
+        actions.append("feed_friend")
+    if other.get("guard_until",0)<=now:
+        actions.append("guard")
+    return actions
+
+
+def socialize(db, uid, f, move, now):
+    a, target = move.action, move.target
+    daily = f["social"]
+    if a == "rename":
+        name = " ".join(move.nickname.split())
+        require(1<=len(name)<=10 and name.isprintable(), "请输入 1～10 个可见字符")
+        f["nickname"] = name
+        return f"以后就叫我{name}啦！"
+    if a == "pat":
+        require(daily["pats"]<5, "今天已经摸过 5 次啦")
+        daily["pats"] += 1
+        gain = bond(f,"抚摸")
+        return f"尾巴摇起来啦！亲密度 +{gain}" if gain else "亲密度已满，最喜欢你啦！"
+
+    require(target != uid, "请选择其他农场")
+    other = load(db,target)
+    require(other, "农场不存在")
+    if a == "playdate":
+        require(f.get("away_until",0)<=now, "小狗还在外面玩")
+        require(len(daily["trips"])<5 and target not in daily["trips"], "今日串门次数已用完或已去过这家")
+        daily["trips"].append(target)
+        f["away_until"] = now+600
+        f["away_to"] = target
+        other["guest"] = dict(dog=f["dog"],stage=pet(f,now)["stage"],until=now+600,
+                              name=f.get("nickname") or "小狗")
+        event = secrets.choice(["一起追蝴蝶", "分享了小饼干", "一起在草地打滚", "挖到了小宝箱"])
+        if event=="挖到了小宝箱":
+            f["coins"] += 5
+            other["coins"] += 5
+            event += "，各得 5 金币"
+        gain = bond(f,"串门",3)
+        bond(other,"串门",3)
+        action = "派"+other["guest"]["name"]+"来串门，两只小狗"+event
+        msg = f"两只小狗{event}！亲密度 +{gain}"
+    else:
+        require(len(daily["helped"])<5 and target not in daily["helped"], "今天已帮过这家或互助次数已用完")
+        require(a in help_options(other,now), "暂时不需要这项帮助")
+        daily["helped"].append(target)
+        if a=="water_friend":
+            p = next(p for p in other["plots"] if p and "ready" not in p)
+            p["ready"] = now+CROPS[p["crop"]][2]
+            f["coins"] += 2
+            action = "帮忙浇了"+p["crop"]
+            msg = "浇水成功，获得 2 金币"
+        elif a=="weed":
+            p = next(p for p in other["plots"] if p and p.get("ready",0)>now and not p.get("weeded"))
+            p["ready"] = now+(p["ready"]-now)*.8
+            p["weeded"] = True
+            f["coins"] += 3
+            action = "帮忙除草，"+p["crop"]+"剩余生长时间缩短 20%"
+            msg = "除草成功，获得 3 金币"
+        elif a=="feed_friend":
+            spend(f,10)
+            other["xp"] += growth(now-other["fed"])
+            other["fed"] = now
+            bond(other,"喂食")
+            action = "给小狗喂了饲料"
+            msg = "小狗吃饱了，消耗 10 金币"
+        elif a=="guard":
+            other["guard_until"] = now+3600
+            action = "帮忙看家，1 小时内防守加成 3 个百分点"
+            msg = "开始帮忙看家，持续 1 小时"
+        else:
+            bond(other,"洗澡",3)
+            action = "给小狗洗了澡，香喷喷！"
+            msg = "洗澡完成"
+        msg += f'，亲密度 +{bond(f,"互助")}'
+    if target != NPC:
+        record(other,now,visitor(db,uid)+" "+action)
+    save(db,target,other)
+    return msg
+
+
 def start_duel(db, uid, f, move, now):
     require(move.target != uid, "不能挑战自己")
     other = load(db, move.target)
@@ -209,7 +315,7 @@ def start_duel(db, uid, f, move, now):
     f["battle"] = dict(target=move.target, plot=move.plot, id=crop_id, rival=rival,
                        token=secrets.token_hex(12), end=now+6, stake=stake,
                        drops=[secrets.choice(range(9,92)) for _ in range(11)],
-                       odds=max(15, min(80, 50+diff*5)))
+                       odds=max(15, min(80, 50+diff*5-(3 if rival["guarded"] else 0))))
     if move.target != NPC:
         record(other, now, visitor(db, uid)+" "+kind)
     save(db, move.target, other)
@@ -294,11 +400,17 @@ def play(db, uid, move, now):
     f = load(db, uid)
     a = move.action
     day = int((now+28800)//DAY)
+    gift = False
     if not f:
+        db.execute("CREATE TABLE IF NOT EXISTS farm_gifts(uid INTEGER PRIMARY KEY)")
+        gift = db.execute("SELECT 1 FROM farm_gifts WHERE uid=?", (uid,)).fetchone() is not None
         if a == "view":
-            return {"me": None, "now": now}
+            return {"me": None, "now": now, "gift": gift}
         require(a == "adopt", "请先领取灵宠")
         f = dict(dog=move.dog, first_meal=True, coins=100, birth=now, fed=now, xp=0, plots=[None]*len(LAND), day=day, used=0, battle=None)
+        if gift:
+            db.execute("DELETE FROM farm_gifts WHERE uid=?", (uid,))
+            f.update(coins=888,xp=lifespan(now)*25/9801)
     else:
         require(a != "adopt", "已领取过灵宠")
     # Reuse the daily reset bucket. A relative rank breaks ties without
@@ -311,8 +423,13 @@ def play(db, uid, move, now):
     if a == "finish" and not f["battle"]:
         a = "view"
     require(not f["battle"] or a in ("view", "finish"), "请先完成对决")
+    if "trait" not in f:
+        f["trait"] = secrets.choice(tuple(TRAITS))
+    daily_social(f,day)
+    if f.get("guest",{}).get("until",0)<=now:
+        f.pop("guest",None)
     p = f["plots"][move.plot]
-    msg = ""
+    msg = "新手礼包已领取 · 888 金币和 6 级灵宠" if a=="adopt" and gift else ""
     signed = f.get("signed", -2)
     f["streak"] = f.get("streak",1) if signed in (day-1,day) else 0
     reward = CHECKIN + 2*min(6, max(0,f["streak"]-int(signed==day)))
@@ -335,7 +452,9 @@ def play(db, uid, move, now):
         start = total*idx*idx/9801
         end = total*(idx+1)*(idx+1)/9801
         target = start + min(.9999, fraction)*(end-start)
-        if not old["waiting"]:
+        if old["waiting"]:
+            f["xp"] = target
+        else:
             f["xp"] = target-growth(now-f["fed"])+.000001
         f["dog"] = move.dog
         msg = f'灵宠已更换，当前等级为 {idx+1} 级'
@@ -372,12 +491,15 @@ def play(db, uid, move, now):
         require(f["coins"] >= 25 or any(f["plots"]), "请留足开垦和种菜的金币")
         spend(f, 10)
         if first:
+            f["xp"] = lifespan(now)*(pet(f,now)["level"]-1)**2/9801
             f["first_meal"] = False
             f["birth"] = now
         else:
             f["xp"] += growth(now-f["fed"])
         f["fed"] = now
-        msg = "汪！吃饱啦"
+        msg = f'汪！吃饱啦，亲密度 +{bond(f,"喂食")}'
+    elif a in SOCIAL:
+        msg = socialize(db,uid,f,move,now)
     elif a in ("steal", "duel"):
         msg = start_duel(db, uid, f, move, now)
     elif a == "finish":
@@ -429,7 +551,7 @@ def play(db, uid, move, now):
             sort_key = (2 if item["inactive"] else 0, -bucket, -rank, key)
         ranked.append((sort_key, item))
         if key == move.target:
-            visit = dict(**item, plots=[dict(crop=q["crop"], ready=q.get("ready"),
+            visit = dict(**item, help=help_options(other,now), guest=other.get("guest"), plots=[dict(crop=q["crop"], ready=q.get("ready"),
                          tried=i in tried, can=eligible(q, now, tried, i)) if q else q for i,q in enumerate(other["plots"])])
     if entering:
         f["entry_rank"] = highest + 1
