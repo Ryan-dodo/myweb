@@ -44,11 +44,77 @@ function Dog({stage="幼年",dog=0}){
   </svg>;
 }
 
+function Battle({fight,pet,offset,run,busy,note}){
+  const lane=useRef(null), dog=useRef(null), target=useRef(50);
+  const positions=useRef([]);
+  const [hits,setHits]=useState(0);
+  const [phase,setPhase]=useState("catch");
+  const [seconds,setSeconds]=useState(6);
+  const bonus=Math.min(15,Math.floor(hits*1.5));
+  const finish=useCallback(()=>run("finish",{token:fight.token,target:fight.target,positions:positions.current}),
+    [fight,run]);
+  useEffect(()=>{
+    let frame,timer,x=50,last=0,count=0;
+    const drops=fight.drops||[];
+    const food=lane.current.querySelectorAll("i");
+    function tick(){
+      const t=6+Date.now()/1000+offset.current-fight.end;
+      setSeconds(Math.max(0,Math.ceil(6-t)));
+      const step=Math.min(.05,Math.max(0,t-last))*118;
+      last=t;
+      x+=Math.max(-step,Math.min(step,target.current-x));
+      dog.current.style.left=x+"%";
+      drops.forEach((pos,i)=>{
+        const left=1.55+i*.42-t;
+        if(left>0){
+          food[i].style.top=(78-left*72)+"%";
+        }else if(i===positions.current.length){
+          positions.current.push(Math.round(x));
+          const caught=Math.abs(pos-Math.round(x))<=9;
+          if(caught)setHits(++count);
+          food[i].className=caught?"caught":"miss";
+          food[i].textContent=caught?"✦":"";
+        }
+      });
+      if(t<6)frame=requestAnimationFrame(tick);
+      else{
+        setPhase("fight");
+        timer=setTimeout(()=>{setPhase("done");finish()},1850);
+      }
+    }
+    frame=requestAnimationFrame(tick);
+    return ()=>{cancelAnimationFrame(frame);clearTimeout(timer)};
+  },[fight,finish,offset]);
+  function move(e){
+    const box=lane.current.getBoundingClientRect();
+    target.current=Math.max(9,Math.min(91,(e.clientX-box.left)*100/box.width));
+  }
+  return <div className="ff-shade"><section className="ff-card ff-battle" role="dialog" aria-modal="true" aria-label="灵宠对决">
+    <h2>{fight.id?"偷菜对决":"灵宠对决"}</h2>
+    <p>我方 Lv.{pet.level} · 对手 Lv.{fight.rival.level} · 基础胜率 {fight.odds}%</p>
+    <div className="ff-arena" ref={lane} hidden={phase!=="catch"} tabIndex={0}
+      onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);move(e)}}
+      onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))move(e)}}
+      onKeyDown={e=>{if(["ArrowLeft","ArrowRight"].includes(e.key)){
+        e.preventDefault();target.current=Math.max(9,Math.min(91,target.current+(e.key==="ArrowLeft"?-12:12)));
+      }}}>
+      {(fight.drops||[]).map((pos,i)=><i key={i} style={{left:pos+"%"}}>{["🍗","🥩","🍖"][i%3]}</i>)}
+      <div ref={dog} className="ff-catcher"><Dog {...pet}/></div>
+      <strong>{seconds}s</strong>
+    </div>
+    {phase!=="catch"&&<div className="ff-clash"><Dog {...pet}/><span>💥</span><Dog {...fight.rival}/></div>}
+    <p>{phase==="catch"?"左右拖动小狗接食物，也可用方向键":"灵宠交锋中…"}</p>
+    <b>接到 {hits} 个 · 胜率 {fight.odds+bonus}%（+{bonus}%）</b>
+    {phase==="done"&&!busy&&<button onClick={finish}>重试结算</button>}
+    {note&&<p>{note}</p>}
+  </section></div>;
+}
+
 export default function Farm(){
   const [pick,select]=useState(0),[changing,change]=useState(false);
   const [manual,setManual]=useState(false);
   const [data,setData]=useState(null), [note,notify]=useState(""), [busy,setBusy]=useState(false);
-  const [now,setNow]=useState(0),[seed,choose]=useState("萝卜"),[cheers,cheer]=useState(0);
+  const [now,setNow]=useState(0),[seed,choose]=useState("萝卜");
   const [news,setNews]=useState([]);
   const [closed,setClosed]=useState(false);
   const [showHistory,setHistory]=useState(false);
@@ -86,7 +152,6 @@ export default function Farm(){
       if(!background)arm(false);
       if(action==="read_updates")setHistory(false);
       if(action==="switch")change(false);
-      if(action==="steal"||action==="duel")cheer(0);
     }catch(e){if(!controller.signal.aborted)notify(e instanceof SyntaxError?"农场暂时不可用":e.message);}
     finally{
       clearTimeout(timer);
@@ -99,12 +164,6 @@ export default function Farm(){
     const timer=setInterval(()=>setNow(Date.now()/1000+offset.current),250);
     return ()=>{clearTimeout(first);clearInterval(timer);};
   },[run]);
-  useEffect(()=>{
-    if(!fight)return;
-    const timer=setTimeout(()=>run("finish",{token:fight.token,target:fight.target,cheers}),
-      Math.max(0,(fight.end-offset.current-Date.now()/1000)*1000)+180);
-    return ()=>clearTimeout(timer);
-  },[fight,cheers,run]);
   useEffect(()=>{
     if(!me||fight)return;
     const refresh=()=>{if(!document.hidden)run("refresh",{target:visit?.id});};
@@ -138,7 +197,7 @@ export default function Farm(){
     {note&&<div role="status" className="ff-note">{note} <button onClick={()=>view(visit?.id)}>刷新</button></div>}
     <div className="ff-tools">
       {me&&!visit&&data.reward>0&&<button disabled={busy||me.day===me.signed} onClick={()=>run("checkin")}>
-        {me.day===me.signed?"已签到":"签到 +"+data.reward}</button>}
+        {me.day===me.signed?"已签到":"签到 +"+data.reward}<small>连签 {me.streak??0} 天</small></button>}
       <button aria-expanded={manual} onClick={()=>{change(false);setManual(!manual);}}>农场手册</button>
       {me&&!visit&&<button disabled={busy} aria-expanded={changing} onClick={()=>{setManual(false);select(pet.dog??0);change(!changing);}}>换灵宠</button>}
       {me&&!visit&&news.length>0&&<button onClick={()=>{setClosed(false);setHistory(true);}}>更新记录</button>}
@@ -154,11 +213,11 @@ export default function Farm(){
       <p>首次喂食后开始成长，离线也有效。喂食后 24 小时内正常成长，之后降至 30%，满三天暂停。</p>
       <p>5 级进入青年，13 级成年，最快十年升到 100 级。随时可更换灵宠，降 5 级，最低保留 1 级。</p>
       <h3>签到与串门</h3>
-      <p>每天签到领 {data?.reward??20} 金币。签到、偷菜和主动对决次数在北京时间零点刷新。</p>
+      <p>首日签到领 20 金币，连续每天多领 2 金币，第 7 天起每天 32 金币。漏签后从头计算。签到、偷菜和主动对决次数在北京时间零点刷新。</p>
       <p>拜访不会触发对决。偷菜只争作物，每块地每天限试一次，失败或换种也不重置。每茬最多被偷成功一次。</p>
       <h3>灵宠对决</h3>
-      <p>主动对决每天限 3 次，防守不占次数。双方至少各有 20 金币，各暂扣 5 金币，胜者获得 10 金币。</p>
-      <p>等级越高越有优势。6 秒内每点一次加油，胜率增加 1 个百分点，最多加 15 个百分点。</p>
+      <p>主动对决每天限 10 次，防守不占次数。不限余额，双方各暂扣 5 金币，胜者获得 10 金币。仅主动对决可使余额为负，购买仍需足额金币。</p>
+      <p>等级差决定基础胜率。左右拖动小狗接食物，每个增加 1.5 个百分点，合计向下取整，单场最多增加 15 个百分点。</p>
       <button onClick={()=>setManual(false)}>收起手册</button>
     </section>}
     <section className="ff-sky">
@@ -173,7 +232,7 @@ export default function Farm(){
         {visit?<button onClick={()=>view()}>回我的农场</button>:
         <button disabled={busy||(!pet.waiting&&now-me.fed<3600)} onClick={()=>run("feed")}>
           {pet.waiting?"首次喂食 · 10 金":now-me.fed<3600?"刚吃饱啦":"买饲料并喂食 · 10 金"}</button>}</>:
-        data?.login?<Link to="/">登录后领取 →</Link>:<button disabled={busy||!data} onClick={()=>run("adopt",{dog:pick})}>{data?"领取小狗和 100 金币":note?"请点击上方刷新":"正在进村…"}</button>}
+        data?.login?<Link to="/?next=farm">登录后领取 →</Link>:<button disabled={busy||!data} onClick={()=>run("adopt",{dog:pick})}>{data?"领取小狗和 100 金币":note?"请点击上方刷新":"正在进村…"}</button>}
       </div>
     </section>
     {data&&!data.login&&!visit&&(!me||changing)&&<section className="ff-card ff-select">
@@ -190,7 +249,7 @@ export default function Farm(){
       {visit&&<section className="ff-card ff-duel">
         <div className="ff-row"><strong>主动对决 {me.used} / {data.limit}</strong>
           <button disabled={busy||me.used>=data.limit} onClick={()=>run("duel",{target:visit.id})}>主动对决</button></div>
-        <p>主动对决输赢各 5 金币。偷菜只争作物，无金币奖惩，不占主动次数。</p>
+        <p>主动对决输赢各 5 金币，余额可为负。偷菜只争作物，无金币奖惩，不占主动次数。</p>
       </section>}
       <div className="ff-pasture">
         <div className="ff-grid">{(visit||me).plots.map((p,i)=>{
@@ -260,14 +319,6 @@ export default function Farm(){
       </article>)}</div>
       <button disabled={busy} onClick={()=>run("read",{seen:events[0].id,target:visit?.id})}>我知道了</button>
     </section></div>}
-    {fight&&<div className="ff-shade"><section role="dialog" aria-label="灵宠对决" className="ff-card">
-      <h2>{fight.id?"偷菜对决":"灵宠对决"}</h2>
-      <div className="ff-row"><Dog stage={me.pet.stage} dog={me.pet.dog}/>VS<Dog stage={fight.rival.stage} dog={fight.rival.dog}/></div>
-      <b>我方 Lv.{me.pet.level} · 守卫 Lv.{fight.rival.level}</b>
-      <p>胜率 {fight.odds+cheers}% 剩余 {duration(fight.end-now)}</p>
-      {now<fight.end?<button onClick={()=>cheer(c=>Math.min(15,c+1))}>给小狗加油！ {cheers}/15</button>:
-        <button disabled={busy} onClick={()=>view(fight.target)}>结算中 · 点击重试</button>}
-      {note&&<p>{note}</p>}
-    </section></div>}
+    {fight&&<Battle key={fight.token} fight={fight} pet={me.pet} offset={offset} run={run} busy={busy} note={note}/>}
   </div></main>;
 }

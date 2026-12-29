@@ -14,7 +14,7 @@ from gallery import identity
 router = APIRouter()
 DAY = 86400
 CHECKIN = 20
-LIMIT = 3
+LIMIT = 10
 STAKE = 5
 LAND = [10, 30, 80, 180, 400, 850, 1800, 3800, 8000]
 CST = timezone(timedelta(hours=8))
@@ -73,7 +73,7 @@ class Move(BaseModel):
     seen: int = Field(0, ge=0)
     previous: str = ""
     token: str = ""
-    cheers: int = Field(0, ge=0, le=15)
+    positions: list[int] = Field(default_factory=list, max_length=11)
 
 
 def require(ok, message):
@@ -138,11 +138,7 @@ def tend_grandpa(db, now):
                                    id=secrets.token_hex(8), hold=(i+2)*300))
         save(db, NPC, f)
         return
-    meals = max(0, int((now-f["fed"])//DAY))
-    f["xp"] += meals*DAY
-    f["fed"] += meals*DAY
-    f["coins"] -= meals*10
-    changed = bool(meals)
+    changed = False
     for p in f["plots"]:
         price, value, seconds, _ = CROPS[p["crop"]]
         harvest = p["ready"]+p["hold"]
@@ -153,7 +149,12 @@ def tend_grandpa(db, now):
         f["coins"] += rounds*(value-price)-p.pop("taken", 0)
         p.update(ready=p["ready"]+rounds*cycle, attempts=[], id=secrets.token_hex(8))
         changed = True
-    if changed:
+    meals = min(max(0, f["coins"]//10), max(0, int((now-f["fed"])//DAY)))
+    f["xp"] += meals*DAY
+    f["fed"] += meals*DAY
+    f["coins"] -= meals*10
+
+    if changed or meals:
         save(db, NPC, f)
 
 
@@ -197,21 +198,32 @@ def start_duel(db, uid, f, move, now):
         kind = f'尝试偷{p["crop"]}，触发对决'
     else:
         require(f["used"] < LIMIT, "今日主动对决次数已用完")
-        require(min(f["coins"],other["coins"]) >= STAKE+15, "双方需各有至少 20 金币，保留 15 金币经营")
         stake = STAKE
         f["used"] += 1
     rival = pet(other, now)
     diff = pet(f, now)["level"]-rival["level"]
-    # Reserve both stakes in this transaction so concurrent visits cannot overspend.
+    # Only active duels can overdraw either player's balance.
     f["coins"] -= stake
     other["coins"] -= stake
     f["battle"] = dict(target=move.target, plot=move.plot, id=crop_id, rival=rival,
                        token=secrets.token_hex(12), end=now+6, stake=stake,
+                       drops=[secrets.choice(range(9,92)) for _ in range(11)],
                        odds=max(15, min(80, 50+diff*5)))
     if move.target != NPC:
         record(other, now, visitor(db, uid)+" "+kind)
     save(db, move.target, other)
     return "偷菜无金币奖惩，获胜后作物放入菜篮" if crop_id else "双方各暂扣 5 金币，胜者拿走 10 金币"
+
+
+def food_bonus(battle, positions):
+    # One horizontal position per landing. Bound travel to 50% of the field
+    # per 420 ms. No client-provided score is trusted.
+    x, hits = 50, 0
+    for target, pos in zip(battle.get("drops", []), positions):
+        require(0 <= pos <= 100, "位置无效")
+        x = max(x-50, min(x+50, pos))
+        hits += abs(target-x) <= 9
+    return min(15, hits*3//2)
 
 
 def add_crop(f, crop, value):
@@ -297,11 +309,15 @@ def play(db, uid, move, now):
     require(not f["battle"] or a in ("view", "finish"), "请先完成对决")
     p = f["plots"][move.plot]
     msg = ""
+    signed = f.get("signed", -2)
+    f["streak"] = f.get("streak",1) if signed in (day-1,day) else 0
+    reward = CHECKIN + 2*min(6, max(0,f["streak"]-int(signed==day)))
     if a == "checkin":
         require(f.get("signed") != day, "今天已经签到了")
         f["signed"] = day
-        f["coins"] += CHECKIN
-        msg = f"签到成功，获得 {CHECKIN} 金币"
+        f["streak"] += 1
+        f["coins"] += reward
+        msg = f"连续签到 {f['streak']} 天，获得 {reward} 金币"
     elif a == "dismiss":
         if f.get("outcome", {}).get("token") == move.token:
             del f["outcome"]
@@ -364,7 +380,7 @@ def play(db, uid, move, now):
         battle = f["battle"]
         require(battle and move.token == battle["token"], "对决已结束")
         require(now >= battle["end"], "对决尚未结束")
-        msg = settle(db, uid, f, now, move.cheers)
+        msg = settle(db, uid, f, now, food_bonus(battle, move.positions))
     elif a == "visit":
         require(move.target != uid, "不能拜访自己")
         other = load(db, move.target)
@@ -403,7 +419,7 @@ def play(db, uid, move, now):
             visit = dict(**item, plots=[dict(crop=q["crop"], ready=q.get("ready"),
                          tried=i in tried, can=eligible(q, now, tried, i)) if q else q for i,q in enumerate(other["plots"])])
     return dict(now=now, me=dict(**f, pet=pet(f, now)), neighbors=neighbors,
-                visit=visit, message=msg, reward=CHECKIN, crops=CROPS, prices=LAND, limit=LIMIT)
+                visit=visit, message=msg, reward=reward, crops=CROPS, prices=LAND, limit=LIMIT)
 
 
 @router.post("/api/farm")

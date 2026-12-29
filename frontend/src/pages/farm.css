@@ -84,3 +84,24 @@
 .ff-manual thead,.ff-manual tr:nth-child(even){background:#eeefd8}
 .ff-basket{background:#fff1c7;color:#604320;padding:8px 12px;margin-top:10px;border-radius:var(--ui-panel);font-size:13px}
 .ff-basket button{flex:none}
+.ff .ff-tools button small{display:block;font-size:11px;font-weight:500}
+.ff-shade .ff-battle{padding:16px;margin:0;max-height:95dvh;overflow:auto}
+.ff-arena,.ff-clash{position:relative;height:clamp(165px,36vh,300px);background:linear-gradient(#8bd5f9,#fff2bc 80%,#94c954 80%);overflow:hidden;border-radius:12px;touch-action:none;user-select:none;isolation:isolate}
+.ff-arena>*{pointer-events:none;position:absolute}
+.ff-arena strong{right:8px;top:6px;padding:3px 10px;border-radius:12px;background:#143d32;color:white}
+.ff-arena i{top:-30%;transform:translate(-50%,-50%);font:24px system-ui;z-index:1}
+.ff-catcher{left:50%;bottom:2%;transform:translateX(-50%);width:19%}
+.ff-catcher svg{width:100%;display:block}
+.ff-arena .caught{color:#ffed60;text-shadow:0 1px 4px #803800;animation:ff-star .34s forwards}
+@keyframes ff-star{to{transform:translate(-50%,-180%) scale(2);opacity:0}}
+.ff-clash{display:flex;align-items:flex-end;justify-content:space-between;padding:0 4% 6%}
+.ff-clash svg{width:36%;animation:ff-charge .6s ease-in-out 3}
+.ff-clash svg:last-child{animation-name:ff-counter;transform:scaleX(-1)}
+.ff-clash span{position:absolute;left:50%;bottom:23%;z-index:1;font-size:50px;animation:ff-hit .6s 3 both}
+@keyframes ff-charge{0%,100%{transform:translateX(0)}25%{transform:translate(-10%,-5%) rotate(-12deg)}55%{transform:translate(55%,-38%) rotate(16deg)}}
+@keyframes ff-counter{0%,100%{transform:scaleX(-1)}25%{transform:translate(10%,-5%) scaleX(-1) rotate(-12deg)}55%{transform:translate(-55%,-38%) scaleX(-1) rotate(16deg)}}
+@keyframes ff-hit{0%,45%,100%{transform:translateX(-50%) scale(0)}60%{transform:translateX(-50%) scale(1.3)}}
+@media(prefers-reduced-motion:reduce){.ff-clash svg,.ff-clash span{animation:none}}
+.ff-arena:before,.ff-clash:before{content:"";position:absolute;inset:0 0 20%;background:url(./valley.svg) center bottom/cover;opacity:.28;z-index:-1}
+.ff-clash{isolation:isolate}
+.ff-arena i{filter:drop-shadow(0 1px 1px #692e21aa)}

@@ -49,7 +49,7 @@ class FarmTest(unittest.TestCase):
         self.assertEqual(self.act(1,"view")["me"]["pet"]["speed"], 0)
         self.assertEqual(self.act(1,"feed")["me"]["pet"]["speed"], 100)
 
-    @patch("farm.secrets.randbelow", side_effect=[99, 55])
+    @patch("farm.secrets.randbelow", side_effect=[99, 49])
     def test_fights(self, _):
         for i in range(2):
             self.plant(i)
@@ -57,7 +57,7 @@ class FarmTest(unittest.TestCase):
         for i in range(2):
             battle = self.act(1,"steal",target=2,plot=i)["me"]["battle"]
             self.now += 7
-            result = self.act(1,"finish", token=battle["token"], cheers=10)
+            result = self.act(1,"finish", token=battle["token"], positions=[])
             self.assertEqual(result["me"]["coins"],100)
             with self.assertRaises(HTTPException):
                 self.act(1,"steal",target=2,plot=i)
@@ -81,8 +81,8 @@ class FarmTest(unittest.TestCase):
         for i in range(6):
             self.plant(i)
         self.now += 60
-        for i in range(3):
-            battle = self.act(1,"duel",target=2,plot=i)["me"]["battle"]
+        for i in range(10):
+            battle = self.act(1,"duel",target=2)["me"]["battle"]
             self.now += 7
             self.act(1,"finish",token=battle["token"])
         with self.assertRaises(HTTPException):
@@ -91,7 +91,7 @@ class FarmTest(unittest.TestCase):
             battle = self.act(1,"steal",target=2,plot=i)["me"]["battle"]
             self.now += 7
             f = self.act(1,"finish",token=battle["token"])["me"]
-            self.assertEqual((f["coins"],f["used"]),(85,3))
+            self.assertEqual((f["coins"],f["used"]),(50,10))
         with self.assertRaises(HTTPException):
             self.act(1,"steal",target=2,plot=5)
         self.now = DAY-28800
@@ -259,7 +259,31 @@ class FarmTest(unittest.TestCase):
         with self.assertRaises(HTTPException):
             self.act(1,"checkin")
         self.now = DAY-28800
-        self.assertEqual(self.act(1,"checkin")["me"]["coins"],140)
+        self.assertEqual(self.act(1,"checkin")["me"]["coins"],142)
+        self.now += 2*DAY
+        self.assertEqual(self.act(1,"checkin")["me"]["streak"],1)
+        for _ in range(8):
+            self.now += DAY
+            d = self.act(1,"checkin")
+        self.assertEqual((d["reward"],d["me"]["streak"]),(32,9))
+
+    @patch("farm.secrets.randbelow",return_value=99)
+    def test_debt_and_catches(self,_):
+        from farm import food_bonus
+        self.assertEqual(food_bonus({"drops":[50]*11},[50]*11),15)
+        self.assertEqual(food_bonus({"drops":[9,91]},[9,91]),1)
+        with self.db:
+            for uid in (1,2):
+                f = load(self.db,uid)
+                f["coins"]=0
+                save(self.db,uid,f)
+        b = self.act(1,"duel",target=2)["me"]["battle"]
+        self.now += 7
+        self.assertEqual(self.act(1,"finish",token=b["token"])["me"]["coins"],-5)
+        self.assertEqual(load(self.db,2)["coins"],5)
+        with self.assertRaises(HTTPException):
+            self.act(1,"open")
+
 
     @patch("farm.secrets.randbelow",return_value=99)
     def test_free_raid_loss(self,_):
