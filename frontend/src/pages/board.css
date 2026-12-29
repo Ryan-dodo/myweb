@@ -30,3 +30,5 @@
 .board-log li{padding:10px 0;border-top:1px solid #314157;font-size:13px}
 .board-log bdi{flex:1;overflow-wrap:anywhere;color:#b6e0ff}
 .board-log time{font-size:12px;color:#acbdd6;font-variant-numeric:tabular-nums}
+.shared-board .stroke-back{width:100%;margin-top:14px;color:#b9f5f0}
+.shared-board .stroke-back:disabled{opacity:.55;cursor:default}

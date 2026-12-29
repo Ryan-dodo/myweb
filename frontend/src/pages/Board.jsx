@@ -22,7 +22,7 @@ function paint(ctx,{color,width,points}){
   }
 }
 
-function connect(canvas,status){
+function connect(canvas,status,remember){
   const base=document.createElement("canvas");
   base.width=base.height=1024;
   const ctx=canvas.getContext("2d"), saved=base.getContext("2d");
@@ -136,7 +136,8 @@ function connect(canvas,status){
     if(current||e.button!==0||!ready)return;
     pointer=e.pointerId;
     canvas.setPointerCapture(pointer);
-    current={color,width,key:key(),points:[point(e)]};
+    current={color,width,key:key(),gesture:key(),points:[point(e)]};
+    remember({gesture:current.gesture,first:current.key});
     paint(ctx,current);
     report();
   }
@@ -240,9 +241,26 @@ export default function Board(){
   const [color,setColor]=useState(colors[0]),[erase,setErase]=useState(false);
   const [pen,setPen]=useState(10),[rubber,setRubber]=useState(36);
   const [size,setSize]=erase?[rubber,setRubber]:[pen,setPen];
+  const [history,setHistory]=useState([]);
+  const [rewinding,setRewinding]=useState(false);
+  const [warning,warn]=useState("");
+  async function rewind(){
+    const last=history.at(-1);
+    if(!last||rewinding||session.current.revision()===null)return;
+    setRewinding(true);
+    try{
+      const res=await fetch("/api/board/rewind",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(last)});
+      if(!res.ok&&res.status!==409)throw Error();
+      setHistory(old=>old.filter(item=>item!==last));
+      warn(res.ok?"":"笔画已归档或已撤销");
+      await session.current?.pull();
+    }catch{warn("撤销失败，请重试")}
+    finally{setRewinding(false)}
+  }
   const [status,setStatus]=useState("正在同步画布…");
   useEffect(()=>{
-    const board=connect(canvas.current,setStatus);
+    const board=connect(canvas.current,setStatus,item=>{warn("");setHistory(old=>[...old.slice(-4),item])});
     session.current=board;
     return ()=>board.close();
   },[]);
@@ -262,6 +280,8 @@ export default function Board(){
         <input aria-label="粗细" type="range" min="2" max="64" value={size} onChange={e=>setSize(+e.target.value)}/>
         <span>{size}</span>
       </div>
+      <button className="stroke-back" disabled={!history.length||rewinding||status!=="已同步"} onClick={rewind}>↶ 撤销上一笔 · {history.length}/5</button>
+      {warning&&<small role="status">{warning}</small>}
     </footer>
     </BoardLayout>
   </section></main>;

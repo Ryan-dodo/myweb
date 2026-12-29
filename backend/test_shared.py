@@ -176,3 +176,23 @@ class SharedTests(unittest.TestCase):
             board.compact()
             with closing(sqlite3.connect(board.DB)) as db:
                 self.assertEqual(db.execute("SELECT count(*) FROM board_undo").fetchone()[0],0)
+
+    def test_rewind_own_gesture_only(self):
+        board.initialize()
+        def stroke(i, gesture):
+            return board.Stroke(key=str(i)*32,gesture=gesture*32,color="#112233",width=3,points=[[i,i]])
+        board.draw(self.req,stroke(1,"f"))
+        board.draw(self.req,stroke(2,"e"))
+        board.draw(self.req,stroke(3,"f"))
+        self.assertNotIn(b"gesture",board.read(0).body)
+        edit = board.Rewind(first="1"*32, gesture="f"*32)
+        with patch("board.identity",return_value=(2,False)), self.assertRaises(HTTPException):
+            board.rewind(self.req,edit)
+        board.rewind(self.req,edit)
+        seq = int(board.read(3).headers["X-Board-Sequence"])
+        self.assertEqual(board.draw(self.req,stroke(3,"f"))["id"],seq)
+        self.assertEqual([r[1]["key"] for r in json.loads(board.read(seq).body)],["2"*32])
+        with self.assertRaises(HTTPException):
+            board.rewind(self.req,edit)
+        board.compact(64)
+        board.rewind(self.req,board.Rewind(first="2"*32,gesture="e"*32))

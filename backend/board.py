@@ -1,5 +1,6 @@
 """A shared snapshot plus ordered, retry-safe incremental strokes."""
 import asyncio
+import hashlib
 import logging
 
 import board_image
@@ -25,6 +26,8 @@ mutex = Lock()
 
 
 class Stroke(BaseModel):
+    # Private random capability per pointer gesture, never broadcast to readers.
+    gesture: str | None = Field(None, pattern=r"^[0-9a-f]{32}$", exclude=True)
     key: str = Field(pattern=r"^[0-9a-f]{32}$")
     color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
     width: int = Field(ge=2, le=64)
@@ -39,6 +42,8 @@ def initialize():
             slot INTEGER PRIMARY KEY CHECK(slot=1), seq INTEGER, pixels BLOB)""")
         db.execute("""CREATE TABLE IF NOT EXISTS receipts(
             token TEXT PRIMARY KEY, seq INTEGER, expires INTEGER)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS gestures(
+            token TEXT PRIMARY KEY, digest TEXT, owner INTEGER)""")
         db.execute("CREATE INDEX IF NOT EXISTS receipt_expiry ON receipts(expires)")
 
 
@@ -75,7 +80,7 @@ def enter(who):
         log_event(db,who,"进入画板")
 
 
-def compact():
+def compact(keep=0):
 
     with closing(sqlite3.connect(DB)) as db:
         with db:
@@ -92,6 +97,9 @@ def compact():
                 return False
             previous = db.execute("SELECT seq,pixels FROM snapshot").fetchone()
             rows = db.execute("SELECT id,data FROM strokes ORDER BY id LIMIT 1024").fetchall()
+        if keep:
+            cutoff = db.execute("SELECT id FROM strokes ORDER BY id DESC LIMIT 1 OFFSET ?", (keep,)).fetchone()
+            rows = [r for r in rows if cutoff and r[0] <= cutoff[0]]
         if not rows:
             return False
         old, pixels = previous or (0, None)
@@ -109,6 +117,7 @@ def compact():
             db.execute("INSERT OR REPLACE INTO snapshot VALUES(1,?,?)", (end,packed))
             db.execute("""INSERT INTO receipts SELECT token,id,? FROM strokes WHERE id<=?""",
                        (int(time.time())+86400,end))
+            db.execute("DELETE FROM gestures WHERE token IN (SELECT token FROM strokes WHERE id<=?)", (end,))
             db.execute("DELETE FROM strokes WHERE id<=?", (end,))
         return len(rows) == 1024
 
@@ -129,7 +138,7 @@ async def maintain():
     while True:
         await asyncio.sleep(600)
         try:
-            while await asyncio.to_thread(compact):
+            while await asyncio.to_thread(compact, 64):
                 await asyncio.sleep(1)
             if time.monotonic() >= next_check:
                 next_check = time.monotonic()+86400
@@ -165,6 +174,9 @@ def draw(request: Request, stroke: Stroke):
         if stored != payload:
             raise HTTPException(409, "重复笔画编号")
         if inserted.rowcount:
+            if stroke.gesture:
+                db.execute("INSERT INTO gestures VALUES(?,?,?)",
+                           (stroke.key, hashlib.sha256(stroke.gesture.encode()).hexdigest(), uid))
             log_event(db,display_name(uid),"擦除" if stroke.color.lower()=="#ffffff" else "画画")
         return {"id": seq}
 
@@ -181,6 +193,44 @@ def read(after: int = Query(0, ge=0, le=2**53)):
     body = b"[" + b",".join(b"["+str(seq).encode()+b","+zlib.decompress(data)+b"]"
                             for seq, data in rows) + b"]"
     return Response(body, media_type="application/json", headers={"Cache-Control":"no-store"})
+
+
+class Rewind(BaseModel):
+    gesture: str = Field(pattern=r"^[0-9a-f]{32}$")
+    first: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
+@router.post("/api/board/rewind")
+def rewind(request: Request, edit: Rewind):
+    uid, _ = identity(request)
+    digest = hashlib.sha256(edit.gesture.encode()).hexdigest()
+    # Bound the replay work on busy boards. Do not compact for invalid requests.
+    with closing(sqlite3.connect(DB)) as db:
+        if not db.execute("SELECT 1 FROM gestures WHERE token=? AND digest=? AND owner IS ?",
+                          (edit.first,digest,uid)).fetchone():
+            raise HTTPException(409,"笔画已归档或已撤销")
+        busy = db.execute("SELECT 1 FROM strokes LIMIT 1 OFFSET 64").fetchone()
+    if busy:
+        while compact(64):
+            pass
+    with closing(sqlite3.connect(DB)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        last = db.execute("SELECT max(id) FROM strokes").fetchone()[0] or 0
+        rows = db.execute("""SELECT id,token FROM strokes JOIN gestures USING(token)
+            WHERE digest=? AND owner IS ? ORDER BY id""", (digest,uid)).fetchall()
+        if not rows or rows[0][1] != edit.first or rows[0][0] <= last-64:
+            raise HTTPException(409,"笔画已归档或已撤销")
+        db.executemany("INSERT INTO receipts VALUES(?,?,?)",
+                       [(token,last+1,int(time.time())+86400) for _,token in rows])
+        db.executemany("DELETE FROM strokes WHERE id=?", [(i,) for i,_ in rows])
+        db.executemany("DELETE FROM gestures WHERE token=?", [(k,) for _,k in rows])
+        # Invalidate incremental cursors and replay surviving strokes in order.
+        base = db.execute("SELECT coalesce(max(seq),0) FROM snapshot").fetchone()[0]
+        db.execute("UPDATE strokes SET id=id+?", (last+1-base,))
+        db.execute("INSERT OR IGNORE INTO snapshot VALUES(1,?,?)",(last+1,BLANK))
+        db.execute("UPDATE snapshot SET seq=?", (last+1,))
+        log_event(db,display_name(uid),"撤销笔画")
+    return {"success":True}
 
 
 class BoardAction(BaseModel):
@@ -232,7 +282,7 @@ def manage(request: Request, edit: BoardAction):
             db.execute("UPDATE snapshot SET seq=?,pixels=?", (base+1,BLANK))
             log_event(db,who,"清空画板")
         else:
-            if not undo or undo[0] != edit.seq or base != edit.seq:
+            if not undo or undo[0] != edit.seq:
                 raise HTTPException(409, "撤回已过期或已完成")
             if not admin and uid != undo[1]:
                 raise HTTPException(403, "仅清空者或管理员可撤回")
