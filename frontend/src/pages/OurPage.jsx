@@ -8,7 +8,7 @@ import "./OurPage.css";
 const emojis = ["😀","😂","🤣","😍","🥰","😘","👍","👎","🎉","🔥","❤️","💯","🏀","⚽","🎮","💻"];
 const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit" });
 
-async function avatarPixels(file){
+async function readAvatar(file){
   if(!/^image\/(jpeg|png|webp)$/i.test(file.type))throw Error("请选择 JPG、PNG 或 WebP 图片");
   if(file.size>12*1024*1024)throw Error("请选择 12 MB 以内的图片");
   const url=URL.createObjectURL(file);
@@ -19,17 +19,73 @@ async function avatarPixels(file){
       image.onerror=()=>reject(Error("无法读取这张图片，请重新选择"));
       image.src=url;
     });
-    const size=96,w=image.naturalWidth,h=image.naturalHeight,side=Math.min(w,h);
-    const canvas=document.createElement("canvas");
-    canvas.width=canvas.height=size;
-    const ctx=canvas.getContext("2d");
-    ctx.fillStyle="#203047";
-    ctx.fillRect(0,0,size,size);
-    ctx.imageSmoothingQuality="high";
-    ctx.drawImage(image,(w-side)/2,(h-side)/2,side,side,0,0,size,size);
-    const rgba=ctx.getImageData(0,0,size,size).data;
-    return rgba.filter((_,i)=>i%4!==3);
+    return image;
   }finally{URL.revokeObjectURL(url)}
+}
+
+function AvatarCrop({image,busy,error,cancel,confirm}){
+  const preview=useRef(null), output=useRef(null), drag=useRef(null);
+  const w=image.naturalWidth,h=image.naturalHeight;
+  const center={x:w/2,y:h/2,zoom:1};
+  const [crop,setCrop]=useState(center);
+  const side=Math.min(w,h)/crop.zoom;
+  const left=crop.x-side/2,top=crop.y-side/2;
+
+  function place(x,y,zoom){
+    const half=Math.min(w,h)/(2*zoom);
+    setCrop({x:Math.max(half,Math.min(w-half,x)),y:Math.max(half,Math.min(h-half,y)),zoom});
+  }
+  useLayoutEffect(()=>{
+    // Render exactly the same source rectangle at both sizes.
+    for(const canvas of [preview.current,output.current]){
+      const ctx=canvas.getContext("2d");
+      ctx.fillStyle="#203047";
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.imageSmoothingQuality="high";
+      ctx.drawImage(image,left,top,side,side,0,0,canvas.width,canvas.height);
+    }
+  },[image,left,top,side]);
+  function move(e){
+    const start=drag.current;
+    if(!start||e.pointerId!==start.id||busy)return;
+    const scale=side/e.currentTarget.getBoundingClientRect().width;
+    place(start.x-(e.clientX-start.mx)*scale,start.y-(e.clientY-start.my)*scale,crop.zoom);
+  }
+  function submit(){
+    const canvas=output.current;
+    const pixels=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
+    confirm(pixels.filter((_,i)=>i%4!==3));
+  }
+  return <section className="avatar-crop">
+    <h2 id="room-title">裁剪头像</h2>
+    <p>拖动图片调整位置，圆框内是聊天头像。</p>
+    <div className="crop-stage">
+      <canvas ref={preview} width="480" height="480" tabIndex={0} aria-label="拖动图片或使用方向键调整位置"
+        onPointerDown={e=>{
+          if(busy||e.button!==0||!e.isPrimary)return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current={id:e.pointerId,mx:e.clientX,my:e.clientY,x:crop.x,y:crop.y};
+        }}
+        onPointerMove={move} onLostPointerCapture={()=>{drag.current=null}}
+        onKeyDown={e=>{
+          const delta={ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
+          if(!delta||busy)return;
+          e.preventDefault();
+          place(crop.x+delta[0]*side/50,crop.y+delta[1]*side/50,crop.zoom);
+        }}/>
+    </div>
+    <div className="crop-tools">
+      <canvas width="96" height="96" ref={output} aria-label="头像预览"/>
+      <label>缩放 · {Math.round(crop.zoom*100)}%
+        <input type="range" min="1" max="4" step=".01" value={crop.zoom} disabled={busy}
+          onChange={e=>place(crop.x,crop.y,Number(e.target.value))}/>
+      </label>
+      <button disabled={busy} onClick={()=>setCrop(center)}>重置</button>
+    </div>
+    {error&&<p role="alert">{error}</p>}
+    <footer><button disabled={busy} onClick={cancel}>取消</button>
+      <button className="room-primary" disabled={busy} onClick={submit}>{busy?"保存中…":"确认使用"}</button></footer>
+  </section>;
 }
 
 function avatarContent(icon,fallback){
@@ -39,16 +95,25 @@ function avatarContent(icon,fallback){
 function RoomSettings({ room, close, renamed }) {
   const dialog = useRef(null);
   const picker=useRef(null);
+  const [image,setImage]=useState(null);
+  function cancelCrop(){setImage(null);setError("")}
+  async function selectFile(file){
+    setBusy(true);
+    setError("");
+    try{setImage(await readAvatar(file))}
+    catch(err){setError(err.message)}
+    finally{setBusy(false)}
+  }
   const [name, setName] = useState(room.name);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => { dialog.current.showModal(); }, []);
-  async function changeAvatar(icon,file){
+  async function changeAvatar(icon,pixels){
     if(busy)return;
     setBusy(true);
     setError("");
     try{
-      const result=file?await api.post("/api/chat/avatar/photo",await avatarPixels(file),
+      const result=pixels?await api.post("/api/chat/avatar/photo",pixels,
         {headers:{"Content-Type":"application/octet-stream"},timeout:12000}):
         await api.post("/api/chat/avatar",{icon});
       renamed(room.name,result.icon);
@@ -71,19 +136,24 @@ function RoomSettings({ room, close, renamed }) {
       setBusy(false);
     }
   }
-  return <dialog ref={dialog} aria-labelledby="room-title" onCancel={close}>
+  return <dialog ref={dialog} aria-labelledby="room-title" onCancel={e=>{
+    if(image||busy)e.preventDefault();
+    if(!busy){if(image)cancelCrop();else close()}
+  }}>
+    {image?<AvatarCrop image={image} busy={busy} error={error} cancel={cancelCrop}
+      confirm={pixels=>changeAvatar(null,pixels)}/> :
     <form onSubmit={save}>
       <h2 id="room-title">群设置</h2>
       {room.viewer&&room.avatars&&<fieldset className="avatar-picker"><legend>我的头像 · 点击更换</legend>
         {["",...room.avatars].map(icon=><button type="button" key={icon} disabled={busy}
           aria-pressed={icon===room.avatar} onClick={()=>changeAvatar(icon)}>{icon||"默认"}</button>)}
         <input hidden type="file" aria-label="选择头像图片" ref={picker} accept="image/jpeg,image/png,image/webp"
-          onChange={e=>{const file=e.target.files[0];e.target.value="";if(file)changeAvatar(null,file)}}/>
+          onChange={e=>{const file=e.target.files[0];e.target.value="";if(file)selectFile(file)}}/>
         <button type="button" className="avatar-upload" disabled={busy} onClick={()=>picker.current.click()}>
           <span className="room-avatar">{avatarContent(room.avatar,"＋")}</span>
           {busy?"正在保存…":"上传图片作为头像"}
         </button>
-        <small>公开显示 · 居中裁剪 · 更换后删除旧图</small>
+        <small>公开显示 · 可拖动裁剪 · 更换后删除旧图</small>
       </fieldset>}
       <label>群名称
         <input value={name} readOnly={!room.canRename} onChange={e => setName(e.target.value)} />
@@ -95,7 +165,7 @@ function RoomSettings({ room, close, renamed }) {
         <button type="button" onClick={close}>{room.canRename ? "取消" : "关闭"}</button>
         {room.canRename && <button className="room-primary" disabled={busy || !name.trim() || Array.from(name.trim()).length > 30}>保存</button>}
       </div>
-    </form>
+    </form>}
   </dialog>;
 }
 
