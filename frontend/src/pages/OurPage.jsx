@@ -14,6 +14,14 @@ function RoomSettings({ room, close, renamed }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => { dialog.current.showModal(); }, []);
+  async function changeAvatar(icon){
+    setBusy(true);
+    try{
+      await api.post("/api/chat/avatar",{icon});
+      renamed(room.name,icon);
+      close();
+    }catch{setError("头像保存失败，请稍后重试");setBusy(false)}
+  }
   async function save(event) {
     event.preventDefault();
     if (!room.canRename || busy || !name.trim()) return;
@@ -30,6 +38,10 @@ function RoomSettings({ room, close, renamed }) {
   return <dialog ref={dialog} aria-labelledby="room-title" onCancel={close}>
     <form onSubmit={save}>
       <h2 id="room-title">群设置</h2>
+      {room.viewer&&room.avatars&&<fieldset className="avatar-picker"><legend>我的头像 · 点击更换</legend>
+        {["",...room.avatars].map(icon=><button type="button" key={icon} disabled={busy}
+          aria-pressed={icon===room.avatar} onClick={()=>changeAvatar(icon)}>{icon||"默认"}</button>)}
+      </fieldset>}
       <label>群名称
         <input value={name} readOnly={!room.canRename} onChange={e => setName(e.target.value)} />
       </label>
@@ -70,7 +82,7 @@ export default function OurPage() {
       if (token !== version.current) return;
       const rows = result.data;
       setOffline(false);
-      setRoom({ name: result.name, viewer: result.viewer, canRename: result.canRename });
+      setRoom({ latest:result.latest,avatars:result.avatars,avatar:result.avatar,name: result.name, viewer: result.viewer, canRename: result.canRename });
       if (before) {
         historyLoaded.current = true;
         const node = list.current;
@@ -99,6 +111,11 @@ export default function OurPage() {
     poll();
     return () => { stopped = true; version.current++; clearTimeout(timer); };
   }, [refresh]);
+
+  useEffect(()=>{
+    if(room?.latest&&pinned.current&&!document.hidden)
+      localStorage.setItem("room-read-"+(room.viewer||0),room.latest);
+  },[room]);
 
   // Only scroll the message list. The document and composer stay in place.
   useLayoutEffect(() => {
@@ -155,14 +172,12 @@ export default function OurPage() {
     }
   }
 
-  const authors = new Map();
-  for (let i = messages.length - 1; i >= 0 && authors.size < 12; i--) {
-    const { sender_id, sender_name } = messages[i];
-    if (!authors.has(sender_id)) authors.set(sender_id, sender_name || "群友");
+  function markRead(){
+    if(room?.latest&&!document.hidden)localStorage.setItem("room-read-"+(room.viewer||0),room.latest);
   }
-  function avatar(id, name) {
+  function avatar(id, name, icon) {
     return <span className="room-avatar" aria-hidden="true" style={{ "--hue": (id * 83 + 120) % 360 }}>
-      {Array.from(name || "友")[0]}
+      {icon||Array.from(name || "友")[0]}
     </span>;
   }
 
@@ -177,17 +192,12 @@ export default function OurPage() {
         </div>
         <button aria-label="群设置" title="群设置" disabled={!room} onClick={() => setSettings(true)}><SettingOutlined /></button>
       </header>
-      {authors.size > 0 && <div className="room-members" role="group" aria-label="最近发言的群友">
-        {Array.from(authors, ([id, name]) => <div key={id} title={name}>
-          {avatar(id, name)}<span>{name}</span>
-        </div>)}
-      </div>}
       {offline && <div role="status">连接异常，正在重试…</div>}
       <div className="room-feed" ref={list} role="log" aria-label="群聊消息" aria-live="off"
         onScroll={e => {
           const node = e.currentTarget;
           pinned.current = node.scrollHeight - node.scrollTop - node.clientHeight < 36;
-          if (pinned.current) setUnread(false);
+          if (pinned.current) {setUnread(false);markRead()}
         }}>
         {more && <button className="room-history" onClick={() => refresh(messages[0]?.id)}>查看更早消息</button>}
         {!messages.length && <p>{room ? "还没有消息，来打个招呼吧" : "正在加载聊天记录…"}</p>}
@@ -195,7 +205,7 @@ export default function OurPage() {
           const mine = room?.viewer === m.sender_id;
           const date = new Date(m.created_at + "Z");
           return <article key={m.id} className={mine ? "mine" : ""}>
-            {avatar(m.sender_id, m.sender_name)}
+            {avatar(m.sender_id, m.sender_name,m.sender_id===room?.viewer?room.avatar:m.avatar)}
             <div>
               <small>{mine ? "我" : m.sender_name}</small>
               <div className="room-bubble">{m.content}</div>
@@ -225,6 +235,6 @@ export default function OurPage() {
       </footer>
     </section>
     {settings && <RoomSettings room={room} close={() => setSettings(false)}
-      renamed={name => { version.current++; setRoom(old => ({ ...old, name })); }} />}
+      renamed={(name,avatar=room.avatar) => { version.current++; setRoom(old => ({ ...old, name,avatar })); }} />}
   </main>;
 }

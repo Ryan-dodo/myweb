@@ -1,7 +1,8 @@
 
-{/* 登录表 */}
+import {useState} from "react";
+import {verifySession,loginTarget} from "../session";
 import {
-  Form,
+  Form, Checkbox,
   Input,
   Button,
   Typography,
@@ -22,42 +23,37 @@ const { Text } = Typography;
 function LoginForm({ onSwitchRegister }) {
   const navigate = useNavigate();
 
+  const [busy,setBusy]=useState(false);
   const handleSubmit = async (values) => {
 
+    setBusy(true);
     try {
       const data = await api.post('/api/login', {
         username: values.username,
         password: values.password,
+        remember:values.remember,
       });
 
-      console.log('后端返回:', data);
-
       if (data.success) {
-        // 登录成功
-        message.success('登录成功！');
-
-        // 保存用户信息
-        localStorage.setItem(
-          'userInfo',
-          JSON.stringify(data.data)
-        );
-
-        const next = new URLSearchParams(window.location.search).get("next");
-        navigate(["ai", "files", "ourpage", "setting", "board"].includes(next) ? "/" + next : "/logined");
-
+        const user=await verifySession();
+        if(!user||user.id!==data.data.id){
+          message.error("身份校验失败，请允许本站使用 Cookie 后重试");
+          return;
+        }
+        navigate(loginTarget(),{replace:true});
       } else {
         // 登录失败
         message.error(data.message || '登录失败');
       }
 
     } catch (error) {
-      console.error('请求异常:', error);
+
 
       message.error(
         error.response?.data?.message ||
         '网络异常，请稍后重试'
       );
-    }
+    } finally {setBusy(false)}
   };
 
   // 游客模式
@@ -70,7 +66,7 @@ function LoginForm({ onSwitchRegister }) {
       <Form
         layout="vertical"
         onFinish={handleSubmit}
-        autoComplete="off"
+        initialValues={{remember:true}}
       >
         {/* 账号 */}
         <Form.Item
@@ -86,7 +82,7 @@ function LoginForm({ onSwitchRegister }) {
           <Input
             size="large"
             prefix={<UserOutlined />}
-            placeholder="请输入账号"
+            autoComplete="username" placeholder="请输入账号"
           />
         </Form.Item>
 
@@ -104,15 +100,17 @@ function LoginForm({ onSwitchRegister }) {
           <Input.Password
             size="large"
             prefix={<LockOutlined />}
-            placeholder="请输入密码"
+            autoComplete="current-password" placeholder="请输入密码"
           />
         </Form.Item>
 
-        {/* 登录按钮 */}
+        <Form.Item name="remember" valuePropName="checked">
+          <Checkbox>保持登录 7 天</Checkbox>
+        </Form.Item>
         <Form.Item>
           <Button
             type="primary"
-            htmlType="submit"
+            loading={busy} htmlType="submit"
             size="large"
             block
             className="submit-button"

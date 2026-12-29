@@ -75,12 +75,6 @@ html:has(.public-room), body:has(.public-room) {
 }
 .room-heading small { color:#c0cde0; }
 .room-card header :is(button,a),.room-compose button:first-child {font-size:21px;}
-.room-members {
-  flex:none; display:flex; gap:12px; overflow-x:auto; scrollbar-width:thin;
-  padding:12px 20px; border-bottom:1px solid #ffffff10; background:#ffffff03;
-}
-.room-members>div { display:grid;justify-items:center;gap:4px;flex:none;width:52px; }
-.room-members span:last-child { max-width:52px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ced6e1;font-size:11px; }
 .room-feed {
   flex:1;
   min-height:0;
@@ -163,8 +157,6 @@ html:has(.public-room), body:has(.public-room) {
 .public-room form>div {display:flex;gap:12px;justify-content:flex-end;margin-top:20px}
 @media(max-width:650px),(max-height:500px) {
   .public-room {padding:0}
-  .room-members {padding:8px 12px;gap:6px}
-  .room-members .room-avatar {width:30px;height:30px}
   .room-lights i {opacity:.28}
   .room-card {border:0;border-radius:0}
   .room-card header {padding:calc(8px + env(safe-area-inset-top)) 10px 8px}
@@ -175,5 +167,9 @@ html:has(.public-room), body:has(.public-room) {
   .room-compose .room-primary {padding:0 10px}
 }
 @container (max-height:480px) {
-  .room-members {display:none}
 }
+.avatar-picker{border:0;padding:0;margin:0 0 18px;display:grid;grid-template-columns:repeat(6,1fr);gap:4px;min-width:0}
+.avatar-picker legend{margin-bottom:8px}
+.public-room .avatar-picker button{padding:0;font-size:21px;min-height:39px}
+.public-room .avatar-picker button:first-of-type{font-size:13px}
+.public-room .avatar-picker button[aria-pressed=true]{background:#325165;outline:1px solid #55f8ec}

@@ -6,7 +6,7 @@ from contextlib import suppress
 import ai_quota
 import json
 from farm import initialize_farm, router as farm_router
-from gallery import router, start_session, identity, lock
+from gallery import router, initialize_sessions, start_session, identity, lock
 from photo_storage import ORIGINALS, PREVIEWS, META, migrate
 from contextlib import asynccontextmanager
 import uvicorn
@@ -23,14 +23,14 @@ from database import (
     create_user,
     get_user_by_id,
     get_user_by_username,
-    verify_login,
+    verify_login, encode_password,
     update_invite_code,
     update_password,
     delete_user_by_username,
     SessionLocal,
     User,
     Message,
-    ChatRoom,
+    ChatRoom, ChatAvatar,
 )
 import os
 from dotenv import load_dotenv
@@ -38,6 +38,7 @@ from dotenv import load_dotenv
 @asynccontextmanager
 async def lifespan(app):
     invites.initialize()
+    initialize_sessions()
     ai_quota.initialize()
     migrate()
     initialize_farm()
@@ -99,13 +100,13 @@ def register(data: dict):
     print("用户名：", username)
 
     # 基础检查
-    if not username:
+    if not isinstance(username,str) or not username:
         return {
             "success": False,
             "message": "账号不能为空"
         }
 
-    if not password:
+    if not isinstance(password,str) or not password:
         return {
             "success": False,
             "message": "密码不能为空"
@@ -120,11 +121,9 @@ def register(data: dict):
             "message": "账号已经存在"
         }
 
-    # 目前先直接保存密码
-    # 后面我们再加入密码哈希
     if invite_code == "A001":
         return {"success": False, "message": "管理员权限不能通过公开注册申请"}
-    create_user(username,password,invite_code)
+    create_user(username,encode_password(password),invite_code)
 
     print("注册成功")
     # print("用户ID：", user_id)
@@ -158,17 +157,16 @@ def login(data: dict, response: Response):
     username = data.get("username")
     password = data.get("password")
 
-    print("收到登录请求")
-    print("用户名：", username)
+
 
     # 基础检查
-    if not username:
+    if not isinstance(username,str) or not username:
         return {
             "success": False,
             "message": "账号不能为空"
         }
 
-    if not password:
+    if not isinstance(password,str) or not password:
         return {
             "success": False,
             "message": "密码不能为空"
@@ -186,7 +184,7 @@ def login(data: dict, response: Response):
     # 登录成功，获取用户信息
     user = get_user_by_username(username)
 
-    start_session(response, user, admin=invites.is_admin(user.id))
+    start_session(response, user, remember=data.get("remember", True) is True)
 
     return {
         "success": True,
@@ -200,6 +198,47 @@ def login(data: dict, response: Response):
 # ═══════════════════════════════════════
 # 聊天 API
 # ═══════════════════════════════════════
+
+
+@app.get("/api/session")
+def session_info(request: Request, response: Response):
+    response.headers["Cache-Control"] = "private, no-store"
+    uid, _ = identity(request)
+    user = get_user_by_id(uid) if uid else None
+    return {"user": dict(id=user.id,username=user.username,invite_code=user.invite_code) if user else None}
+
+
+AVATARS = ["🐶","🐱","🐼","🦊","🐸","🐳","🐧","🦁","🐰","🐯","🦉","🐨","🌙","🌻","🍊","🚀"]
+
+
+@app.post("/api/chat/avatar")
+def update_avatar(request: Request, data: dict):
+    uid, _ = identity(request)
+    if not uid:
+        raise HTTPException(401, "请先登录")
+    icon = data.get("icon")
+    if icon not in AVATARS + [""]:
+        raise HTTPException(400, "请选择有效头像")
+    with SessionLocal() as session:
+        session.merge(ChatAvatar(uid=uid,icon=icon))
+        session.commit()
+    return {"icon":icon}
+
+
+def latest_other(session, uid):
+    query = session.query(Message.id,Message.created_at)
+    if uid:
+        query = query.filter(Message.sender_id != uid)
+    row = query.order_by(Message.id.desc()).first()
+    return f"{row.id}/{row.created_at}" if row else ""
+
+
+@app.get("/api/chat/latest")
+def chat_latest(request: Request, response: Response):
+    uid, _ = identity(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    with SessionLocal() as session:
+        return dict(viewer=uid,latest=latest_other(session,uid))
 
 
 @app.post("/api/chat/settings")
@@ -250,6 +289,7 @@ def create_message(request: Request, data: dict):
         session.commit()
         session.refresh(message)
 
+        avatar = session.get(ChatAvatar,sender_id)
         print("消息发送成功")
         print("消息ID：", message.id)
 
@@ -260,6 +300,7 @@ def create_message(request: Request, data: dict):
                 "id": message.id,
                 "sender_id": message.sender_id,
                 "sender_name": user.username,
+                "avatar": avatar.icon if avatar else "",
                 "content": message.content,
                 "created_at": message.created_at
             }
@@ -274,16 +315,20 @@ def get_messages(request: Request, response: Response, limit: int = 50,
     limit = max(1, min(limit, 100))
     with SessionLocal() as session:
         room = session.get(ChatRoom, 1)
-        query = session.query(Message, User.username).join(User, Message.sender_id == User.id)
+        latest = latest_other(session, uid)
+        avatar = session.get(ChatAvatar,uid) if uid else None
+        query = session.query(Message, User.username, ChatAvatar.icon).join(
+            User, Message.sender_id == User.id).outerjoin(ChatAvatar, ChatAvatar.uid == User.id)
         if before is not None:
             query = query.filter(Message.id < before)
         rows = query.order_by(Message.id.desc()).offset(max(0, offset)).limit(limit + 1).all()
         messages = [
-            dict(id=m.id, sender_id=m.sender_id, sender_name=name,
+            dict(id=m.id, avatar=icon, sender_id=m.sender_id, sender_name=name,
                  content=m.content, created_at=m.created_at)
-            for m, name in reversed(rows[:limit])
+            for m, name, icon in reversed(rows[:limit])
         ]
         return dict(success=True, data=messages, total=len(messages), more=len(rows) > limit,
+                    latest=latest, avatars=AVATARS, avatar=avatar.icon if avatar else "",
                     name=room.name if room else "🏀 周末打球群", viewer=uid, canRename=admin)
 
 

@@ -1,5 +1,7 @@
 // 页面组织
-import { useState } from 'react';
+import {useNavigate} from 'react-router-dom';
+import {verifySession,loginTarget} from '../session';
+import { useEffect,useState } from 'react';
 
 import {
   Typography,
@@ -22,8 +24,18 @@ function LoginPage() {
 
   const [isRegister, setIsRegister] = useState(false);
 
+  const navigate=useNavigate();
+  const [checking,check]=useState(true);
+  useEffect(()=>{
+    const controller=new AbortController();
+    const timer=setTimeout(()=>{controller.abort();check(false)},5000);
+    verifySession(controller.signal).then(user=>{
+      if(user)navigate(loginTarget(),{replace:true});
+    }).catch(()=>{}).finally(()=>{clearTimeout(timer);if(!controller.signal.aborted)check(false)});
+    return ()=>{clearTimeout(timer);controller.abort()};
+  },[navigate]);
   const next = new URLSearchParams(window.location.search).get("next");
-  const origin = ["files", "ai", "setting", "ourpage", "board"].includes(next) ? "/" + next : null;
+  const origin = ["files", "ai", "setting", "ourpage", "board","farm"].includes(next) ? "/" + next : null;
   return (
     <div className={isRegister || origin ? "login-page with-back" : "login-page"}>
       {isRegister ? <BackButton corner label="返回登录" onBack={() => setIsRegister(false)} />
@@ -38,17 +50,17 @@ function LoginPage() {
         {/* Logo */}
         <div className="logo">
           <GithubOutlined />
-          <span>MyWeb</span>
+          <span>Sini & Ryan</span>
         </div>
 
-        {isRegister ? (
+        {checking?<p role="status">正在校验登录身份…</p>:isRegister ? (
           <>
             <Title level={2} className="title">
               创建账户
             </Title>
 
             <Text className="subtitle">
-              创建你的 MyWeb 账户
+              创建你的 Sini & Ryan 账户
             </Text>
 
             <RegisterForm
@@ -60,11 +72,11 @@ function LoginPage() {
         ) : (
           <>
             <Title level={2} className="title">
-              Welcome back
+              欢迎回来
             </Title>
 
             <Text className="subtitle">
-              登录你的 MyWeb 账户
+              登录后同步你的农场、聊天和画板
             </Text>
 
             <LoginForm

@@ -261,3 +261,5 @@
   .guide-dashboard { gap: 9px; }
   .dashboard-tile { padding: 11px; min-height: 114px; }
 }
+.guide-page .tile-icon{position:relative}
+.chat-dot{position:absolute;right:-2px;top:-2px;width:11px;height:11px;background:#ff475e;border-radius:50%;box-shadow:0 0 0 2px #202533,0 0 10px #ff475e99}

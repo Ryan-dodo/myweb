@@ -1,5 +1,8 @@
 # database.py
 
+import hashlib
+import hmac
+import secrets
 from sqlalchemy import (
     create_engine,
     Column,
@@ -129,6 +132,12 @@ class Message(Base):
 # 初始化数据库
 # ═══════════════════════════════════════
 
+class ChatAvatar(Base):
+    __tablename__ = "chat_avatars"
+    uid = Column(Integer, primary_key=True)
+    icon = Column(String(8), nullable=False)
+
+
 class ChatRoom(Base):
     __tablename__ = "chat_room"
     id = Column(Integer, primary_key=True)
@@ -219,24 +228,31 @@ def get_all_users():
         return session.query(User).all()
 
 
-def verify_login(
-    username: str,
-    password_hash: str
-) -> bool:
-    """验证用户名和密码"""
+def encode_password(password, salt=None):
+    salt = salt or secrets.token_hex(16)
+    derived = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 600_000)
+    return f"pbkdf2_sha256$600000${salt}${derived.hex()}"
 
+
+def verify_login(username: str, password: str) -> bool:
+    if not isinstance(username,str) or not isinstance(password,str):
+        return False
     with SessionLocal() as session:
-
-        user = (
-            session.query(User)
-            .filter_by(
-                username=username,
-                password_hash=password_hash
-            )
-            .first()
-        )
-
-        return user is not None
+        user = session.query(User).filter_by(username=username).first()
+        if not user:
+            return False
+        stored = user.password_hash
+        if stored.startswith("pbkdf2_sha256$600000$") and len(stored)==118:
+            salt = stored.split("$")[2]
+            try:
+                return hmac.compare_digest(stored,encode_password(password,salt))
+            except ValueError:
+                return False
+        if not hmac.compare_digest(stored.encode(),password.encode()):
+            return False
+        user.password_hash = encode_password(password)
+        session.commit()
+        return True
 
 
 # ═══════════════════════════════════════

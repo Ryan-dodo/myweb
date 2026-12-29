@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./guide.css";
+import {verifySession} from "../session";
 
 const menuItems = [
   {
@@ -67,21 +68,26 @@ const menuItems = [
 export default function Guide() {
   const navigate = useNavigate();
 
-  const [inviteCode,setInviteCode]=useState(()=>{
-    try { return JSON.parse(localStorage.getItem("userInfo"))?.invite_code||""; }
-    catch { return ""; }
-  });
+  const [inviteCode,setInviteCode]=useState("");
+  const [unread,setUnread]=useState(false);
   useEffect(()=>{
-    if(!localStorage.getItem("userInfo"))return;
     const controller=new AbortController();
-    fetch("/api/settings",{cache:"no-store",signal:controller.signal})
-      .then(r=>r.ok?r.json():null)
-      .then(data=>{
-        if(!data?.user||controller.signal.aborted)return;
-        setInviteCode(data.user.invite_code);
-        localStorage.setItem("userInfo",JSON.stringify(data.user));
-      }).catch(()=>{});
-    return ()=>controller.abort();
+    const {signal}=controller;
+    const verify=()=>verifySession(signal).then(user=>setInviteCode(user?.invite_code||"")).catch(()=>{});
+    async function poll(){
+      if(document.hidden)return;
+      try{
+        const res=await fetch("/api/chat/latest",{cache:"no-store",signal});
+        if(!res.ok)return;
+        const {viewer,latest}=await res.json();
+        setUnread(Boolean(latest&&latest!==localStorage.getItem("room-read-"+(viewer||0))));
+      }catch{/* retry on the next poll */}
+    }
+    verify();poll();
+    const timer=setInterval(poll,10000);
+    window.addEventListener("focus",verify);
+    document.addEventListener("visibilitychange",poll);
+    return ()=>{controller.abort();clearInterval(timer);window.removeEventListener("focus",verify);document.removeEventListener("visibilitychange",poll)};
   },[]);
 
   let visibleMenuItems;
@@ -93,7 +99,7 @@ export default function Guide() {
     // B002：显示部分
     visibleMenuItems = menuItems.filter((item) =>
       [
-        "/setting", "/files", "/dice", "/screws", "/farm",
+        "/logined", "/setting", "/files", "/dice", "/screws", "/farm",
         "/ourpage",
         "/todo",
       ].includes(item.path)
@@ -102,7 +108,7 @@ export default function Guide() {
     // 无邀请码 / 其他邀请码：只显示基础功能
     visibleMenuItems = menuItems.filter((item) =>
       [
-        "/setting", "/files", "/dice", "/screws", "/farm",
+        "/logined", "/setting", "/files", "/dice", "/screws", "/farm",
         "/ourpage",
       ].includes(item.path)
     );
@@ -136,6 +142,7 @@ export default function Guide() {
           >
             <span className="tile-icon">
               {item.icon}
+              {item.path==="/ourpage"&&unread&&<i className="chat-dot" role="img" aria-label="有新消息"/>}
             </span>
 
             <div className="tile-info">

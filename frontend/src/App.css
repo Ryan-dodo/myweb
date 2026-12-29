@@ -323,3 +323,10 @@ body {
 
 .login-page.with-back {padding-top: calc(68px + env(safe-area-inset-top, 0px))}
 .glass-card .ant-input-affix-wrapper {border-radius: var(--ui-control)}
+.login-page .glass-card :is(.ant-checkbox-wrapper,.ant-typography-secondary,[role=status]){color:#cedbed}
+.login-page .glass-card .ant-form-item{margin-bottom:16px}
+.login-page .glass-card .ant-input-affix-wrapper{background:#122137a8;border-color:#8199b466;color:#f4faff}
+.login-page .glass-card .ant-input-affix-wrapper input{background:transparent;color:#f4faff}
+.login-page .glass-card :is(.ant-input-prefix,.ant-input-password-icon,.subtitle){color:#c6d8eb!important}
+.login-page .glass-card .ant-input::placeholder{color:#aec1d5}
+.login-page .glass-card .ant-btn-link{color:#91d6ff}

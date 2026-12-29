@@ -1,6 +1,9 @@
 """Unified photo inventory, sessions and reversible deletion."""
 from photo_storage import WALL, ORIGINALS, META, PREVIEWS, MIME, identifier, images
 import json
+import hashlib
+import sqlite3
+from contextlib import closing
 import os
 import secrets
 import time
@@ -11,30 +14,47 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 
 router = APIRouter()
-sessions = {}
+SESSION_DB = 'myweb.db'
 lock = RLock()
 COOKIE = "gallery_session"
 
 
-def start_session(response, user, *, admin):
+def initialize_sessions():
+    with closing(sqlite3.connect(SESSION_DB)) as db, db:
+        db.execute("""CREATE TABLE IF NOT EXISTS web_sessions(
+            digest TEXT PRIMARY KEY, uid INTEGER NOT NULL, expires REAL NOT NULL)""")
+        db.execute("CREATE INDEX IF NOT EXISTS web_expiry ON web_sessions(expires)")
+        db.execute("DELETE FROM web_sessions WHERE expires<=?", (time.time(),))
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def start_session(response, user, *, remember=True):
     token = secrets.token_urlsafe(32)
-    ttl = 86400
-    with lock:
-        for old, (_, _, expiry) in list(sessions.items()):
-            if expiry <= time.time():
-                sessions.pop(old, None)
-        sessions[token] = (user.id, admin, time.time() + ttl)
-    response.set_cookie(COOKIE, token, max_age=ttl, httponly=True, secure=True, samesite="strict")
+    ttl = 7*86400 if remember else 86400
+    with closing(sqlite3.connect(SESSION_DB)) as db, db:
+        db.execute("DELETE FROM web_sessions WHERE expires<=?", (time.time(),))
+        db.execute("INSERT INTO web_sessions VALUES(?,?,?)", (digest(token),user.id,time.time()+ttl))
+    response.set_cookie(COOKIE,token,max_age=ttl if remember else None,httponly=True,secure=True,samesite="strict")
 
 
 def identity(request):
-    uid, admin, expiry = sessions.get(request.cookies.get(COOKIE), (None, False, 0))
-    return (uid, admin) if expiry > time.time() else (None, False)
+    token = request.cookies.get(COOKIE)
+    if token:
+        with closing(sqlite3.connect(SESSION_DB)) as db:
+            row = db.execute("""SELECT u.id,u.is_admin FROM web_sessions s JOIN users u ON u.id=s.uid
+                WHERE s.digest=? AND s.expires>?""",(digest(token),time.time())).fetchone()
+            if row:
+                return row[0], bool(row[1])
+    return None, False
 
 
 @router.post("/api/gallery/logout")
 def logout(request: Request, response: Response):
-    sessions.pop(request.cookies.get(COOKIE), None)
+    with closing(sqlite3.connect(SESSION_DB)) as db, db:
+        db.execute("DELETE FROM web_sessions WHERE digest=?", (digest(request.cookies.get(COOKIE,"")),))
     response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
     return {"success": True}
 

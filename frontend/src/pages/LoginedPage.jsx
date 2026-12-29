@@ -1,6 +1,7 @@
 import BackButton from "../components/BackButton";
 import api from "../api/axios";
-import { useEffect } from 'react';
+import {verifySession} from '../session';
+import { useEffect,useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Typography, Space } from 'antd';
 import { UserOutlined, LogoutOutlined, HomeOutlined } from '@ant-design/icons';
@@ -13,14 +14,21 @@ const { Title, Text } = Typography;
 function LoginedPage() {
   const navigate = useNavigate();
 
-  useEffect(() => {
-    const userInfo = localStorage.getItem('userInfo');
-    if (!userInfo) {
-      navigate('/');
-    }
-  }, [navigate]);
-
-  const userInfo = JSON.parse(localStorage.getItem('userInfo') || '{}');
+  const [userInfo,setUser]=useState(null);
+  const [error,setError]=useState(false);
+  useEffect(()=>{
+    const controller=new AbortController();
+    const check=()=>verifySession(controller.signal).then(user=>{
+      if(controller.signal.aborted)return;
+      if(!user)navigate("/",{replace:true});
+      else {setUser(user);setError(false)}
+    }).catch(()=>{if(!controller.signal.aborted)setError(true)});
+    check();
+    window.addEventListener("focus",check);
+    return ()=>{controller.abort();window.removeEventListener("focus",check)};
+  },[navigate]);
+  if(error)return <Button onClick={()=>location.reload()}>暂时无法校验身份，点击重试</Button>;
+  if(!userInfo)return <div role="status">正在校验登录身份…</div>;
 
   const handleLogout = async () => {
     await api.post("/api/gallery/logout");
