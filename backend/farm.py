@@ -19,12 +19,12 @@ LIMIT = 10
 STAKE = 5
 LAND = [10, 30, 80, 180, 400, 850, 1800, 3800, 8000]
 CST = timezone(timedelta(hours=8))
-# Seed price, sale value, grow time in seconds, artwork
+# Seed price, unit sale value, grow time in seconds, artwork
 CROPS = {
-    "萝卜": [5, 10, 60, "🥕"],
-    "番茄": [12, 38, 600, "🍅"],
-    "玉米": [25, 85, 3600, "🌽"],
-    "南瓜": [40, 160, 21600, "🎃"],
+    "萝卜": [5, 2, 6*3600, "🥕"],
+    "番茄": [12, 4, 14*3600, "🍅"],
+    "玉米": [25, 7, 26*3600, "🌽"],
+    "南瓜": [40, 11, 48*3600, "🎃"],
 }
 
 
@@ -139,7 +139,7 @@ def tend_grandpa(db, now):
             seconds = CROPS[crop][2]
             ready = now + (0, seconds*.5, seconds)[i//3]
             f["plots"].append(dict(crop=crop, ready=ready, attempts=[],
-                                   id=secrets.token_hex(8), hold=(i+2)*300))
+                                   id=secrets.token_hex(8), units=secrets.choice(range(12, 21)), hold=(i+2)*300))
         save(db, NPC, f)
         return
     changed = False
@@ -150,7 +150,11 @@ def tend_grandpa(db, now):
             continue
         cycle = seconds+p["hold"]
         rounds = 1+int((now-harvest)//cycle)
-        f["coins"] += rounds*(value-price)-p.pop("taken", 0)
+        # Use the mean for offline cycles nobody could interact with.
+        f["coins"] += (stock(p)[0]+16*(rounds-1))*value-rounds*price
+        p.pop("taken", None)
+        p.pop("weeded", None)
+        p["units"] = secrets.choice(range(12, 21))
         p.update(ready=p["ready"]+rounds*cycle, attempts=[], id=secrets.token_hex(8))
         changed = True
     meals = min(max(0, f["coins"]//10), max(0, int((now-f["fed"])//DAY)))
@@ -162,13 +166,36 @@ def tend_grandpa(db, now):
         save(db, NPC, f)
 
 
+def water(p, now):
+    p.update(ready=now+CROPS[p["crop"]][2], units=secrets.choice(range(12, 21)))
+
+
+def can_weed(p, now):
+    return (p and p.get("ready", 0)>now and not p.get("weeded")
+            and CROPS[p["crop"]][2]>6*3600)
+
+
+def stock(p):
+    cost, unit, *_ = CROPS[p["crop"]]
+    reserve = (cost+unit-1)//unit
+    if "units" in p:
+        left = p["units"]
+    else:
+        # Old fields tracked stolen coins. Keep at least their unsold value.
+        old = {"萝卜":10, "番茄":38, "玉米":85, "南瓜":160}[p["crop"]]
+        left = max(12 + int(p["id"], 16)%9, (old-p.get("taken", 0)+unit-1)//unit)
+        if p.get("taken"):
+            return left, 0
+    return left, max(0, left-reserve)
+
+
 def ripe(p, now):
     return p and 0 < p.get("ready", 0) <= now
 
 
 def eligible(p, now, tried, index):
     return bool(ripe(p, now) and ("hold" not in p or now+30 < p["ready"]+p["hold"])
-                and not p.get("taken") and index not in tried)
+                and stock(p)[1] and index not in tried)
 
 
 def spend(f, price):
@@ -208,7 +235,7 @@ def help_options(other, now):
     actions = ["bath"]
     if any(p and "ready" not in p for p in other["plots"]):
         actions.append("water_friend")
-    if any(p and p.get("ready",0)>now and not p.get("weeded") for p in other["plots"]):
+    if any(can_weed(p, now) for p in other["plots"]):
         actions.append("weed")
     if not other.get("first_meal") and now-other["fed"]>=DAY:
         actions.append("feed_friend")
@@ -257,12 +284,12 @@ def socialize(db, uid, f, move, now):
         daily["helped"].append(target)
         if a=="water_friend":
             p = next(p for p in other["plots"] if p and "ready" not in p)
-            p["ready"] = now+CROPS[p["crop"]][2]
+            water(p, now)
             f["coins"] += 2
             action = "帮忙浇了"+p["crop"]
             msg = "浇水成功，获得 2 金币"
         elif a=="weed":
-            p = next(p for p in other["plots"] if p and p.get("ready",0)>now and not p.get("weeded"))
+            p = next(p for p in other["plots"] if can_weed(p, now))
             p["ready"] = now+(p["ready"]-now)*.8
             p["weeded"] = True
             f["coins"] += 3
@@ -332,10 +359,10 @@ def food_bonus(battle, positions):
     return min(15, hits*3//2)
 
 
-def add_crop(f, crop, value):
+def add_crop(f, crop, count):
     item = f.setdefault("basket", {}).setdefault(crop, {"count": 0, "value": 0})
-    item["count"] += 1
-    item["value"] += value
+    item["count"] += count
+    item["value"] += count*CROPS[crop][1]
 
 
 def settle(db, uid, f, now, cheers=0):
@@ -358,14 +385,19 @@ def settle(db, uid, f, now, cheers=0):
         defense = "你的灵宠未能拦住对方" if won else "你的灵宠守住了作物"
         if won:
             p = other["plots"][b["plot"]]
-            if p and p.get("id") == b["id"] and not p.get("taken"):
-                crop = p["crop"]
-                p["taken"] = CROPS[crop][1]//4
-                add_crop(f, crop, p["taken"])
-                result += f"{crop}已放入菜篮，回自己农场可卖出。"
-                defense += f"，{crop}被偷走一份"
-            else:
+            if not p or p.get("id") != b["id"]:
                 result += "原作物已收走。"
+            else:
+                left, available = stock(p)
+                if available:
+                    count = min(available, secrets.choice((1, 2, 3)))
+                    p["units"] = left-count
+                    add_crop(f, p["crop"], count)
+                    result += f'{p["crop"]} × {count} 已放入菜篮。'
+                    defense += f'，被偷走 {count} 个{p["crop"]}'
+                else:
+                    result += "只剩保底收成，未拿到蔬菜。"
+                    defense = "保底收成受到保护"
         result += "双方无金币奖惩。"
         defense += "，无金币奖惩"
     else:
@@ -477,13 +509,14 @@ def play(db, uid, move, now):
                                      attempts=[])
     elif a == "water":
         require(p and "ready" not in p, "无需浇水")
-        p["ready"] = now+CROPS[p["crop"]][2]
+        water(p, now)
     elif a in ("sell", "harvest"):
         require(ripe(p, now), "还没成熟")
-        value = CROPS[p["crop"]][1]-p.get("taken", 0)
-        add_crop(f, p["crop"], value)
+        count = stock(p)[0]
+        value = CROPS[p["crop"]][1]*count
+        add_crop(f, p["crop"], count)
         f["plots"][move.plot] = {}
-        msg = f'{p["crop"]}已收入菜篮，卖出后获得 {value} 金币'
+        msg = f'{p["crop"]} × {count} 已收入菜篮，卖出后获得 {value} 金币'
     elif a == "feed":
         first = f.get("first_meal", False)
         require(first or now-f["fed"] >= 3600, "刚吃饱，稍后再喂")
@@ -551,10 +584,14 @@ def play(db, uid, move, now):
         ranked.append((sort_key, item))
         if key == move.target:
             visit = dict(**item, help=help_options(other,now), guest=other.get("guest"), plots=[dict(crop=q["crop"], ready=q.get("ready"),
-                         tried=i in tried, can=eligible(q, now, tried, i)) if q else q for i,q in enumerate(other["plots"])])
+                         stock=stock(q) if ripe(q, now) else None, tried=i in tried, can=eligible(q, now, tried, i)) if q else q for i,q in enumerate(other["plots"])])
     if entering:
         f["entry_rank"] = highest + 1
     save(db, uid, f)
+    for plot in f["plots"]:
+        if plot and plot.get("ready"):
+            plot["stock"] = stock(plot)
+            plot.pop("units", None)
     f.pop("entry_rank", None)
     neighbors = [item for _,item in sorted(ranked)]
     return dict(now=now, me=dict(**f, pet=pet(f, now)), neighbors=neighbors,

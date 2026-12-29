@@ -2,7 +2,10 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
-from farm import open_season, DAY, HTTPException, Move, growth, play, pet, lifespan, load, save
+from farm import CROPS, stock, open_season, DAY, HTTPException, Move, growth, play, pet, lifespan, load, save
+
+
+RADISH = 6*3600
 
 
 class FarmTest(unittest.TestCase):
@@ -17,6 +20,40 @@ class FarmTest(unittest.TestCase):
     def act(self, uid, action, **args):
         with self.db:
             return play(self.db, uid, Move(action=action, **args), self.now)
+
+    def test_crop_balance(self):
+        for count in range(12,21):
+            previous, rate = 0, float("inf")
+            for crop,(cost,unit,seconds,_) in CROPS.items():
+                self.assertGreaterEqual(seconds, RADISH)
+                net = unit*count-cost
+                self.assertGreater(net, previous)
+                self.assertLess(net/seconds, rate)
+                previous, rate = net, net/seconds
+                left, available = stock(dict(crop=crop, units=count))
+                self.assertGreaterEqual((left-available)*unit, cost)
+                self.assertLess((left-available-1)*unit, cost)
+
+    @patch("farm.secrets.randbelow", return_value=0)
+    def test_competing_raids(self, _):
+        self.plant(0)
+        with self.db:
+            owner = load(self.db,2)
+            self.assertIn(owner["plots"][0]["units"],range(12,21))
+            owner["plots"][0]["units"] = 4
+            save(self.db,2,owner)
+        self.db.executescript("INSERT INTO users VALUES(3,'C')")
+        self.act(3,"adopt")
+        with self.assertRaises(HTTPException):
+            self.act(1,"weed",target=2)
+        self.now += RADISH
+        fights = [self.act(uid,"steal",target=2)["me"]["battle"] for uid in (1,3)]
+        self.now += 7
+        first, second = [self.act(uid,"finish",token=b["token"])["me"]
+                         for uid,b in zip((1,3),fights)]
+        self.assertEqual(first["basket"]["萝卜"]["count"],1)
+        self.assertFalse(second.get("basket"))
+        self.assertEqual(self.act(2,"harvest")["me"]["basket"]["萝卜"],dict(count=3,value=6))
 
     def test_neighbor_order_and_inactivity(self):
         self.db.execute("INSERT INTO users VALUES(3,'C')")
@@ -82,14 +119,14 @@ class FarmTest(unittest.TestCase):
         self.act(1,"playdate",target=2)
 
     def test_neighbor_help(self):
-        self.act(2,"open_sow",crop="萝卜")
+        self.act(2,"open_sow",crop="番茄")
         self.assertEqual(self.act(1,"water_friend",target=2)["me"]["coins"],102)
         with self.assertRaises(HTTPException):
             self.act(1,"bath",target=2)
         self.db.executescript("INSERT INTO users VALUES(3,'C')")
         self.act(3,"adopt")
         self.act(3,"weed",target=2)
-        self.assertEqual(load(self.db,2)["plots"][0]["ready"],self.now+48)
+        self.assertEqual(load(self.db,2)["plots"][0]["ready"],self.now+14*3600*.8)
         self.act(2,"feed")
         self.now += DAY
         self.assertEqual(self.act(1,"feed_friend",target=2)["me"]["coins"],92)
@@ -109,7 +146,7 @@ class FarmTest(unittest.TestCase):
 
     def test_old_raid_timeout_returns_both_reservations(self):
         self.plant(0)
-        self.now += 70
+        self.now += RADISH+10
         b = self.act(1,"steal",target=2)["me"]["battle"]
         with self.db:
             for uid in (1,2):
@@ -134,10 +171,11 @@ class FarmTest(unittest.TestCase):
         self.assertEqual(self.act(1,"feed")["me"]["pet"]["speed"], 100)
 
     @patch("farm.secrets.randbelow", side_effect=[99, 49])
-    def test_fights(self, _):
+    @patch("farm.secrets.choice", side_effect=lambda seq: seq[0])
+    def test_fights(self, _, choice):
         for i in range(2):
             self.plant(i)
-        self.now += 61
+        self.now += RADISH+1
         for i in range(2):
             battle = self.act(1,"steal",target=2,plot=i)["me"]["battle"]
             self.now += 7
@@ -152,9 +190,9 @@ class FarmTest(unittest.TestCase):
             self.act(1,"sell_basket")
         owner = self.act(2,"harvest",plot=1)["me"]
         self.assertEqual(owner["coins"],50)
-        self.assertEqual(owner["basket"]["萝卜"], {"count":1,"value":8})
+        self.assertEqual(owner["basket"]["萝卜"], {"count":11,"value":22})
         self.assertEqual(self.act(2,"sell",plot=0)["me"]["coins"],50)
-        self.assertEqual(self.act(2,"sell_basket")["me"]["coins"],68)
+        self.assertEqual(self.act(2,"sell_basket")["me"]["coins"],96)
 
     @patch("farm.secrets.randbelow", return_value=90)
     def test_limit(self, _):
@@ -164,7 +202,7 @@ class FarmTest(unittest.TestCase):
             save(self.db, 2, owner)
         for i in range(6):
             self.plant(i)
-        self.now += 60
+        self.now += RADISH
         for i in range(10):
             battle = self.act(1,"duel",target=2)["me"]["battle"]
             self.now += 7
@@ -240,13 +278,13 @@ class FarmTest(unittest.TestCase):
         self.assertEqual(load(self.db,1)["plots"][0],p)
         self.now += 90
         watered = self.act(1, "water")["me"]
-        self.assertEqual(watered["plots"][0]["ready"], self.now+60)
+        self.assertEqual(watered["plots"][0]["ready"], self.now+RADISH)
         self.assertEqual(watered["coins"],85)
-        self.now += 61
+        self.now += RADISH+1
         changed = self.act(1, "replace", crop="番茄", previous=p["id"])["me"]
         self.assertEqual(changed["coins"],73)
         self.assertNotIn("ready",changed["plots"][0])
-        self.assertEqual(self.act(1,"water")["me"]["plots"][0]["ready"],self.now+600)
+        self.assertEqual(self.act(1,"water")["me"]["plots"][0]["ready"],self.now+14*3600)
         with self.assertRaises(HTTPException):
             self.act(1, "replace", crop="南瓜", previous=p["id"])
         self.assertEqual(load(self.db,1)["coins"],73)
@@ -295,11 +333,10 @@ class FarmTest(unittest.TestCase):
         battle = self.act(1,"steal",target=NPC)["me"]["battle"]
         self.now += 7
         self.assertEqual(self.act(1,"finish",token=battle["token"])["me"]["coins"],100)
-        with self.assertRaises(HTTPException):
-            self.act(2,"steal",target=NPC)
+        self.assertTrue(self.act(2,"view",target=NPC)["visit"]["plots"][0]["can"])
         self.now += 601
         self.assertFalse(self.act(1,"view",target=NPC)["visit"]["plots"][0]["can"])
-        self.now += 60
+        self.now += RADISH
         self.assertFalse(self.act(1,"view",target=NPC)["visit"]["plots"][0]["can"])
         self.now += DAY*30
         pet = self.act(1,"view",target=NPC)["visit"]["pet"]
@@ -373,7 +410,7 @@ class FarmTest(unittest.TestCase):
     @patch("farm.secrets.randbelow",return_value=99)
     def test_free_raid_loss(self,_):
         self.plant(0)
-        self.now += 70
+        self.now += RADISH+10
         with self.db:
             f = load(self.db,1)
             f["coins"] = 0
@@ -388,7 +425,7 @@ class FarmTest(unittest.TestCase):
         self.act(2,"sell")
         self.act(2,"sow",crop="萝卜")
         self.act(2,"water")
-        self.now += 70
+        self.now += RADISH+10
         with self.assertRaises(HTTPException):
             self.act(1,"steal",target=2)
 

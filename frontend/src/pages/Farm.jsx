@@ -285,10 +285,10 @@ export default function Farm(){
     </div>
     {manual&&<section className="ff-card ff-manual">
       <h3>种植与卖菜</h3>
-      <p>开垦土地，选种后点地播种，再浇水。成熟后点地收获。收获和偷来的菜都进菜篮，手动卖出才有金币。</p>
-      {data?.crops&&<table><thead><tr><th>作物</th><th>种价</th><th>售价</th><th>成熟时间</th></tr></thead>
+      <p>开垦土地，选种后点地播种，再浇水。每茬随机产出 12～20 个，成熟后点地收获。收获和偷来的菜都进菜篮，手动卖出才有金币。</p>
+      {data?.crops&&<table><thead><tr><th>作物</th><th>种价</th><th>单价</th><th>保底</th><th>成熟时间</th></tr></thead>
         <tbody>{Object.entries(data.crops).map(([name,[cost,value,time]])=><tr key={name}>
-          <td>{icon(name)} {name}</td><td>{cost} 金</td><td>{value} 金</td><td>{duration(time)}</td>
+          <td>{icon(name)} {name}</td><td>{cost} 金</td><td>{value} 金</td><td>{Math.ceil(cost/value)} 个</td><td>{time/3600} 小时</td>
         </tr>)}</tbody></table>}
       <h3>灵宠成长</h3>
       <p>首次喂食后开始成长，离线也有效。喂食后 24 小时内正常成长，之后降至 30%，满三天暂停。</p>
@@ -296,10 +296,10 @@ export default function Farm(){
       <h3>灵宠互动</h3>
       <p>点击小狗取名或摸摸脑袋，每天可抚摸 5 次。抚摸、喂食、帮忙各加 2 点亲密度，串门双方各加 3 点，上限 100。不同性格有专属双倍互动。亲密度达到 20、60、100 时解锁新称号。</p>
       <p>去邻居家点小狗即可串门或互助。串门持续 3 小时，可以一起玩或挖到金币，不影响防守。串门和互助每天各 5 次，每家各一次。</p>
-      <p>浇水和除草自动选择第一块适合的地，除草缩短剩余时间 20%。可以花 10 金币喂饥饿的小狗，首次喂食留给主人。洗澡增加对方亲密度，看家让对方一小时内防守胜率提升 3 个百分点。</p>
+      <p>浇水和除草自动选择第一块适合的地，除草缩短剩余时间 20%，萝卜无需除草。可以花 10 金币喂饥饿的小狗，首次喂食留给主人。洗澡增加对方亲密度，看家让对方一小时内防守胜率提升 3 个百分点。</p>
       <h3>签到与串门</h3>
       <p>首日签到领 20 金币，连续每天多领 2 金币，第 7 天起每天 32 金币。漏签后从头计算。签到、偷菜和主动对决次数在北京时间零点刷新。</p>
-      <p>拜访不会触发对决。偷菜只争作物，每块地每天限试一次，失败或换种也不重置。每茬最多被偷成功一次。</p>
+      <p>拜访不会触发对决。偷菜只争作物，每块地每天限试一次，失败或换种也不重置。成功可拿 1～3 个，剩余可偷数量不足时按实际数量拿取。每块地保留足够再买一颗种子的收成。</p>
       <h3>灵宠对决</h3>
       <p>主动对决每天限 10 次，防守不占次数。不限余额，双方各暂扣 5 金币，胜者获得 10 金币。仅主动对决可使余额为负，购买仍需足额金币。</p>
       <p>等级差决定基础胜率。左右拖动小狗接食物，每个增加 1.5 个百分点，合计向下取整，单场最多增加 15 个百分点。</p>
@@ -361,7 +361,7 @@ export default function Farm(){
             }}>
             <span>{!p?i===next&&!visit?"⛏️":"🌿":!name?"🌰":mature?icon(name):!p.ready?"💧":"🌱"}</span>
             <b>{visit?(p?.tried?"今日已试":p?.can?"偷"+name:mature?"不可偷":name||"空地"):text}</b>
-            {p?.taken>0&&<small>收成减少一份</small>}
+            {mature&&p.stock&&<small>剩 {p.stock[0]} · {p.stock[1]?"可偷 "+p.stock[1]:"已保护"}</small>}
           </button>;
         })}</div>
       </div>
@@ -374,10 +374,10 @@ export default function Farm(){
         <div className="ff-row"><h3>{visit?"邻居的菜地":"种子铺 · 已垦 "+opened+"/"+plots.length}</h3>
           <button onClick={()=>view(visit?.id)}>↻ 刷新</button></div>
         {!visit&&<div className="ff-shop">{Object.entries(data.crops).map(([name,[cost,,time]])=>
-          <button key={name} disabled={busy} aria-pressed={armed&&seed===name} onClick={()=>{choose(name);arm(true);}}>{icon(name)} {name}<br/><small>{cost} 金 · {duration(time).replace("分0秒","分").replace("时0分","时")}</small></button>)}</div>}
+          <button key={name} disabled={busy} aria-pressed={armed&&seed===name} onClick={()=>{choose(name);arm(true);}}>{icon(name)} {name}<br/><small>{cost} 金 · {time/3600}时</small></button>)}</div>}
         {armed&&!visit&&<button onClick={()=>arm(false)}>取消选种</button>}
         {visit?.npc&&<p>老爷爷每天喂边牧，轮流收菜补种。他只守自己的田，不去别人家偷菜。</p>}
-        {visit?<p>每块地每天只能尝试一次，得手可拿走约 ¼ 收益。</p>:armed&&<p>点地播种，再点「浇水」。覆盖已有作物前需要确认。</p>}
+        {visit?<p>每块地每天只能尝试一次，成功拿 1～3 个，保底收成不能偷。</p>:armed&&<p>点地播种，再点「浇水」。覆盖已有作物前需要确认。</p>}
       </section>
       <section className="ff-card"><div className="ff-row"><h3>邻居农场</h3><small>主动对决 {me.used} / {data.limit}</small></div>
         {!data.neighbors.length&&<p>暂时没有邻居，等朋友领取灵宠后就能来串门了。</p>}
