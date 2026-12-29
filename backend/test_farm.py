@@ -18,6 +18,29 @@ class FarmTest(unittest.TestCase):
         with self.db:
             return play(self.db, uid, Move(action=action, **args), self.now)
 
+    def test_neighbor_order_and_inactivity(self):
+        self.db.execute("INSERT INTO users VALUES(3,'C')")
+        self.db.commit()
+        self.act(3,"adopt")
+        def listing():
+            return self.act(1,"view")["neighbors"]
+        self.assertEqual([n["id"] for n in listing()], [3,2,-1])
+        self.act(2,"view",entering=True)
+        self.act(3,"view")  # background refresh
+        self.assertEqual([n["id"] for n in listing()], [2,3,-1])
+        self.now += 6*DAY
+        self.assertFalse(listing()[0]["inactive"])
+        self.act(3,"view",entering=True)
+        self.now += DAY
+        rows = listing()
+        self.assertEqual([n["id"] for n in rows], [3,-1,2])
+        self.assertTrue(rows[-1]["inactive"])
+        self.assertNotIn("entry_rank",rows[-1])
+        self.assertEqual(self.act(1,"visit",target=2)["visit"]["id"],2)
+        self.assertTrue(listing()[-1]["inactive"])
+        self.act(2,"view",entering=True)
+        self.assertEqual([n["id"] for n in listing()], [2,3,-1])
+
     def plant(self, i):
         self.act(2, "open", plot=i)
         self.act(2, "plant", plot=i, crop="萝卜")

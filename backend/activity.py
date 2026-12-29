@@ -47,6 +47,8 @@ class Visit(BaseModel):
 
 @router.post("/api/activity", status_code=201)
 def record(visit: Visit, request: Request):
+    if visit.page == "/farm":
+        return
     page = PAGES.get(visit.page)
     if not page:
         raise HTTPException(422, "未知模块")

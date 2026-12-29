@@ -160,7 +160,7 @@ export default function Farm(){
     }
   },[]);
   useEffect(()=>{
-    const first=setTimeout(()=>run(),0);
+    const first=setTimeout(()=>run("view",{entering:true}),0);
     const timer=setInterval(()=>setNow(Date.now()/1000+offset.current),250);
     return ()=>{clearTimeout(first);clearInterval(timer);};
   },[run]);
@@ -187,6 +187,15 @@ export default function Farm(){
   const showNews=!closed&&me&&!visit&&!fight&&!me.outcome&&!events.length&&news.length>0&&(showHistory||unread>0);
   const pet=visit?.pet||me?.pet;
   const view=(target=0)=>run("view",{target});
+  const neighbors=data?.neighbors||[];
+  const inactive=neighbors.filter(n=>n.inactive);
+  const neighbor=n=><button className="ff-neighbor" key={n.id} onClick={()=>{
+    run("visit",{target:n.id});
+    document.querySelector(".ff").scrollTop=0;
+  }}>
+    <span>{n.npc?"👴":"🐾"} {n.name} · Lv.{n.pet.level}</span>
+    <b>{n.available?"可以偷菜":"去看看"} ›</b>
+  </button>;
   const plots=(visit||me)?.plots||[];
   const next=plots.indexOf(null);
   const opened=plots.filter(p=>p!==null).length;
@@ -289,8 +298,11 @@ export default function Farm(){
       </section>
       <section className="ff-card"><div className="ff-row"><h3>邻居农场</h3><small>主动对决 {me.used} / {data.limit}</small></div>
         {!data.neighbors.length&&<p>暂时没有邻居，等朋友领取灵宠后就能来串门了。</p>}
-        {data.neighbors.map(n=><button className="ff-neighbor" key={n.id} onClick={()=>{run("visit",{target:n.id});document.querySelector(".ff").scrollTop=0;}}>
-          <span>{n.npc?"👴":"🐾"} {n.name} · Lv.{n.pet.level}</span><b>{n.available?"可以偷菜":"去看看"} ›</b></button>)}
+        {neighbors.filter(n=>!n.inactive).map(neighbor)}
+        {inactive.length>0&&<details className="ff-inactive">
+          <summary>7 天未进入农场 · {inactive.length} 人</summary>
+          {inactive.map(neighbor)}
+        </details>}
       </section>
     </>}
     {showNews&&<div className="ff-shade">

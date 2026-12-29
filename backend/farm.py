@@ -66,6 +66,7 @@ def season():
 
 class Move(BaseModel):
     action: str = "view"
+    entering: bool = False
     target: int = Field(0, ge=NPC, le=2**53)
     plot: int = Field(0, ge=0, le=len(LAND)-1)
     dog: int = Field(0, ge=0, le=4, strict=True)
@@ -300,6 +301,9 @@ def play(db, uid, move, now):
         f = dict(dog=move.dog, first_meal=True, coins=100, birth=now, fed=now, xp=0, plots=[None]*len(LAND), day=day, used=0, battle=None)
     else:
         require(a != "adopt", "已领取过灵宠")
+    # Reuse the daily reset bucket. A relative rank breaks ties without
+    # storing login timestamps or a history of farm visits.
+    entering = a == "adopt" or (a == "view" and move.entering) or f["day"] != day
     if f["day"] != day or "raids" not in f:
         f.update(day=day, used=0, raids={})
     if f["battle"] and "stake" not in f["battle"]:
@@ -402,8 +406,8 @@ def play(db, uid, move, now):
         f["events"] = [e for e in f.get("events", []) if e["id"] > move.seen]
     else:
         require(a in ("view", "adopt", "switch", "open", "checkin", "dismiss"), "未知操作")
-    save(db, uid, f)
-    neighbors = []
+    ranked = []
+    highest = 0
     visit = None
     for key, name, raw in db.execute(
         "SELECT uid, ?, state FROM farms WHERE uid=? UNION ALL "
@@ -414,10 +418,24 @@ def play(db, uid, move, now):
         tried = f["raids"].get(str(key), [])
         item = dict(id=key, name=name, npc=key == NPC, pet=pet(other, now),
                     available=any(eligible(q, now, tried, i) for i,q in enumerate(other["plots"])))
-        neighbors.append(item)
+        if key == NPC:
+            sort_key = (1, 0, 0, 0)
+        else:
+            bucket = other.get("day", 0)
+            rank = other.get("entry_rank", 0)
+            if bucket == day:
+                highest = max(highest, rank)
+            item["inactive"] = day - bucket >= 7
+            sort_key = (2 if item["inactive"] else 0, -bucket, -rank, key)
+        ranked.append((sort_key, item))
         if key == move.target:
             visit = dict(**item, plots=[dict(crop=q["crop"], ready=q.get("ready"),
                          tried=i in tried, can=eligible(q, now, tried, i)) if q else q for i,q in enumerate(other["plots"])])
+    if entering:
+        f["entry_rank"] = highest + 1
+    save(db, uid, f)
+    f.pop("entry_rank", None)
+    neighbors = [item for _,item in sorted(ranked)]
     return dict(now=now, me=dict(**f, pet=pet(f, now)), neighbors=neighbors,
                 visit=visit, message=msg, reward=reward, crops=CROPS, prices=LAND, limit=LIMIT)
 

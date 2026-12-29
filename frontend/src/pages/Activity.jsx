@@ -10,6 +10,7 @@ export function VisitTracker(){
     const page = pathname.toLowerCase().replace(/\/+$/, "") || "/";
     if(last.current === page) return;
     last.current = page;
+    if(page==="/farm")return;
     fetch("/api/activity", {
       method:"POST", headers:{"Content-Type":"application/json"},
       body:JSON.stringify({page}), keepalive:true
