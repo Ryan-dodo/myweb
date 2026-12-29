@@ -1,3 +1,4 @@
+import BackButton from "../components/BackButton";
 
 import { useCallback, useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
@@ -147,13 +148,7 @@ export default function AI() {
 
       <header className="ai-header">
 
-        <button
-          className="ai-back-button"
-          onClick={() => navigate("/guide")}
-        >
-          ←
-          <span>返回</span>
-        </button>
+        <BackButton />
 
 
         <div className="ai-title">

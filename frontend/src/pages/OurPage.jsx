@@ -1,6 +1,7 @@
+import BackButton from "../components/BackButton";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeftOutlined, SettingOutlined, SmileOutlined, SendOutlined, TeamOutlined } from "@ant-design/icons";
+import { SettingOutlined, SmileOutlined, SendOutlined, TeamOutlined } from "@ant-design/icons";
 import api from "@/api/axios";
 import "./OurPage.css";
 
@@ -169,7 +170,7 @@ export default function OurPage() {
     <div className="room-lights" aria-hidden="true"><i/><i/><i/></div>
     <section className="room-card">
       <header>
-        <Link to="/guide" aria-label="返回导航"><ArrowLeftOutlined /></Link>
+        <BackButton />
         <div className="room-heading">
           <h1>{room?.name || "群聊"}</h1>
           <small><TeamOutlined /> 公开群聊</small>

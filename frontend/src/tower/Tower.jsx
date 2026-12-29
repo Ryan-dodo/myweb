@@ -1,5 +1,5 @@
+import BackButton from "../components/BackButton";
 import {useEffect,useState} from "react"
-import {Link} from "react-router-dom"
 import {start,choose,step,build,schools,relics,stats} from "./game"
 import {Fighter,Landscape} from "./Scene"
 import "./tower.css"
@@ -64,7 +64,7 @@ export default function Tower(){
     return ()=>clearTimeout(timer)
   },[g,book,speed,volatile])
   return <main className="spire"><div className="sp-wrap">
-    <header><Link to="/guide">‹ 导航</Link><h1>肉鸽尖塔</h1><button onClick={()=>setBook(true)}>图鉴</button></header>
+    <header><BackButton /><h1>肉鸽尖塔</h1><button onClick={()=>setBook(true)}>图鉴</button></header>
     <div className="sp-track"><strong>第 {g.n} 层 <small>/ 20</small></strong>
       {Array.from({length:20},(_,i)=><i key={i} className={i<g.n?"lit":""}/>)}<button onClick={()=>setSpeed(speed===1?2:1)}>{speed}×</button>
     </div>

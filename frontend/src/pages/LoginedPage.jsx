@@ -1,3 +1,4 @@
+import BackButton from "../components/BackButton";
 import api from "../api/axios";
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -29,6 +30,7 @@ function LoginedPage() {
 
   return (
     <div className="logined-page">
+      <BackButton corner />
       <BackgroundGlow />
 
       <AuthCard>

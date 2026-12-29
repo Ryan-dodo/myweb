@@ -8,7 +8,7 @@
 .dice-page button,.dice-page a {
   display:inline-flex; align-items:center; justify-content:center; gap:8px;
   font: 15px/1.4 system-ui; text-decoration:none; color:#e0e9fa; cursor:pointer;
-  padding:10px 16px; border-radius:24px; background:#ffffff09; border:1px solid #ffffff25;
+  padding:10px 16px; border-radius:var(--ui-control); background:#ffffff09; border:1px solid #ffffff25;
 }
 .dice-page button:disabled {cursor:wait;opacity:.75}
 .dice-page button:hover:not(:disabled),.dice-page a:hover {filter:brightness(1.13);border-color:#ebca92}
@@ -56,9 +56,9 @@
 @keyframes dice-show {from{opacity:.25;filter:brightness(2);transform:translateY(-6%) scale(1.06)}}
 .dice-table output {display:block; color:#d1dcef;line-height:42px;margin:0 0 20px;font-size:18px}
 .dice-table strong {font-size:32px;color:#ffdc9f;vertical-align:middle}
-.dice-page .dice-roll {width:min(72vw,280px);background:linear-gradient(125deg,#ffe7b5,#e7b670);color:#292034;font-size:19px;font-weight:bold;padding:14px;border-radius:32px;box-shadow:0 5px #967043,0 10px 24px #0005}
+.dice-page .dice-roll {width:min(72vw,280px);background:linear-gradient(125deg,#ffe7b5,#e7b670);color:#292034;font-size:19px;font-weight:bold;padding:14px;border-radius:var(--ui-control);box-shadow:0 5px #967043,0 10px 24px #0005}
 .dice-page .dice-roll:active {transform:translateY(3px)}
-.dice-page dialog {padding:0;background:#17243b;color:white;border:1px solid #ffffff30;border-radius:22px;width:min(88vw,360px);margin:auto}
+.dice-page dialog {padding:0;background:#17243b;color:white;border:1px solid #ffffff30;border-radius:var(--ui-panel);width:min(88vw,360px);margin:auto}
 .dice-page dialog::backdrop {background:#040916ba;backdrop-filter:blur(5px)}
 .dice-page dialog section {padding:28px}
 .dice-page dialog h2 {color:inherit;font-size:22px;margin:0 0 24px}

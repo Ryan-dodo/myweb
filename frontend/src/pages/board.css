@@ -1,13 +1,13 @@
 .shared-board{position:fixed;inset:0;overflow:auto;background:radial-gradient(ellipse at 75% 10%,#213955,transparent 65%),#0c1523;color:#f3f7ff;font:15px/1.4 system-ui}
-.shared-board section{width:min(94vw,780px,max(320px,100dvh - 262px));margin:auto;padding:16px 0 max(18px,env(safe-area-inset-bottom))}
+.shared-board section{width:min(94vw,780px,max(320px,100dvh - 262px));margin:auto;padding:12px 0 max(18px,env(safe-area-inset-bottom))}
 .shared-board header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin:0 0 16px}
-.shared-board h1{font-size:21px;margin:0}
+.shared-board h1{color:inherit;letter-spacing:0;font-size:21px;margin:0}
 .shared-board a{text-align:left;color:#94d8ff;text-decoration:none}
 .shared-board small{text-align:right;color:#8fe4ce}
-.shared-board canvas{display:block;width:100%;height:auto;aspect-ratio:1;background:white;border-radius:12px;touch-action:none;user-select:none;cursor:crosshair;box-shadow:0 8px 32px #0004}
-.shared-board footer{background:#1c2a41;border:1px solid #354760;border-radius:20px;margin:14px auto 0;padding:16px 12px;max-width:500px}
+.shared-board canvas{display:block;width:100%;height:auto;aspect-ratio:1;background:white;border-radius:var(--ui-control);touch-action:none;user-select:none;cursor:crosshair;box-shadow:0 8px 32px #0004}
+.shared-board footer{background:#1c2a41;border:1px solid #354760;border-radius:var(--ui-panel);margin:14px auto 0;padding:16px 12px;max-width:500px}
 .shared-board footer div{display:flex;justify-content:space-between;gap:7px;align-items:center}
-.shared-board button{padding:9px 13px;border:0;border-radius:12px;font-size:14px;background:#314057;color:white;cursor:pointer}
+.shared-board button{padding:9px 13px;border:0;border-radius:var(--ui-control);font-size:14px;background:#314057;color:white;cursor:pointer}
 .shared-board footer div:first-child{margin-bottom:18px}
 .shared-board footer div:first-child button{width:min(8vw,38px);aspect-ratio:1;padding:0;border-radius:50%;box-shadow:inset 0 0 0 1px #ffffff38}
 .shared-board button[aria-pressed=true]{outline:2px solid #bbf6ff;outline-offset:3px}

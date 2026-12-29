@@ -1,5 +1,5 @@
+import BackButton from "../components/BackButton";
 import {useEffect,useRef,useState} from "react";
-import {Link} from "react-router-dom";
 import "./board.css";
 
 const colors=["#18263e","#536af5","#19adab","#65bc54","#ffbe35","#fc7746","#ed4767","#9955d9"];
@@ -176,7 +176,7 @@ export default function Board(){
     return ()=>board.close();
   },[]);
   return <main className="shared-board"><section>
-    <header><Link to="/guide">‹ 导航</Link><h1>自由画板</h1><small>{status}</small></header>
+    <header><BackButton /><h1>自由画板</h1><small>{status}</small></header>
     <canvas width="1024" height="1024" ref={canvas} aria-label="公共画布"
       onPointerDown={e=>session.current.start(e,erase?"#ffffff":color,size)}
       onPointerMove={e=>session.current.move(e)}

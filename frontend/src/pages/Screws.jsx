@@ -1,8 +1,8 @@
+import BackButton from "../components/BackButton";
 import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { covers, poseAt } from "./platePhysics";
 import { paintPlate } from "./plateTexture";
-import { Link } from "react-router-dom";
-import { ArrowLeftOutlined, QuestionCircleOutlined, ReloadOutlined } from "@ant-design/icons";
+import { QuestionCircleOutlined, ReloadOutlined } from "@ant-design/icons";
 import { capacity, colors, newGame, positions, take } from "./screwGame";
 import "./screws.css";
 
@@ -145,7 +145,7 @@ export default function Screws() {
   return <main className="bolt-page" ref={screen}>
     <section className="bolt-machine">
       <nav>
-        <Link to="/guide" aria-label="返回导航"><ArrowLeftOutlined /></Link>
+        <BackButton />
         <h1>拆螺丝</h1>
         <button aria-label="玩法说明" onClick={()=>!pending.current && setPanel("help")}><QuestionCircleOutlined /></button>
         <button aria-label="重新开始" onClick={()=>!pending.current && setPanel("restart")}><ReloadOutlined /></button>

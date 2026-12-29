@@ -1,5 +1,6 @@
+import BackButton from "../components/BackButton";
 import {useEffect, useRef, useState} from "react";
-import {Link, useLocation} from "react-router-dom";
+import {useLocation} from "react-router-dom";
 import "./updates.css";
 
 export function VisitTracker(){
@@ -43,7 +44,7 @@ export default function Activity(){
     return ()=>clearTimeout(timer);
   },[]);
   return <main className="updates activity"><section>
-    <Link to="/guide">‹ 返回导航</Link>
+    <BackButton />
     <button disabled={busy} onClick={()=>load()}>刷新动态</button>
     <h1>网站动态</h1>
     <p>近 7 天 · 北京时间 · 公开可见<br/>登录后显示账号名，未登录时显示为访客。</p>

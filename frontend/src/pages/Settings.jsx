@@ -1,3 +1,4 @@
+import BackButton from "../components/BackButton";
 import {useEffect, useState} from "react";
 import {Link} from "react-router-dom";
 import "./updates.css";
@@ -33,7 +34,7 @@ export default function Settings(){
   }
   const current=info?.user.invite_code;
   return <main className="updates preferences"><section>
-    <Link to="/guide">‹ 返回导航</Link>
+    <BackButton />
     <h1>系统设置</h1><p>账号与导航权限</p>
     {info===undefined&&!msg&&"正在读取…"}
     {info===null&&<Link to="/?next=setting">请先登录，再修改邀请码 ›</Link>}

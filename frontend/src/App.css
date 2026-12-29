@@ -116,7 +116,7 @@ body {
 
   padding: 38px 40px;
 
-  border-radius: 20px;
+  border-radius: var(--ui-panel);
 
   background: rgba(255, 255, 255, 0.055);
 
@@ -226,7 +226,7 @@ body {
 
   border: none;
 
-  border-radius: 9px;
+  border-radius: var(--ui-control);
 
   font-size: 16px;
   font-weight: 500;
@@ -277,7 +277,7 @@ body {
   .glass-card {
     padding: 30px 24px;
 
-    border-radius: 16px;
+    border-radius: var(--ui-panel);
   }
 
   .logo {
@@ -320,3 +320,6 @@ body {
     box-shadow: 0 0 0 2px rgba(255, 77, 79, 0.12) !important;
 }
 
+
+.login-page.with-back {padding-top: calc(68px + env(safe-area-inset-top, 0px))}
+.glass-card .ant-input-affix-wrapper {border-radius: var(--ui-control)}

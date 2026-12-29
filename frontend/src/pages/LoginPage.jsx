@@ -10,6 +10,7 @@ import {
   GithubOutlined,
 } from '@ant-design/icons';
 
+import BackButton from "../components/BackButton";
 import BackgroundGlow from '../components/BackgroundGlow';
 import AuthCard from '../components/AuthCard';
 import LoginForm from '../components/LoginForm';
@@ -21,8 +22,12 @@ function LoginPage() {
 
   const [isRegister, setIsRegister] = useState(false);
 
+  const next = new URLSearchParams(window.location.search).get("next");
+  const origin = ["files", "ai", "setting", "ourpage"].includes(next) ? "/" + next : null;
   return (
-    <div className="login-page">
+    <div className={isRegister || origin ? "login-page with-back" : "login-page"}>
+      {isRegister ? <BackButton corner label="返回登录" onBack={() => setIsRegister(false)} />
+        : origin && <BackButton corner label="返回上一页" to={origin} />}
 
       {/* 背景 */}
       <BackgroundGlow />

@@ -1,3 +1,4 @@
+import BackButton from "../components/BackButton";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
 import "./farm.css";
@@ -131,7 +132,7 @@ export default function Farm(){
   const opened=plots.filter(p=>p!==null).length;
   const icon=name=>data.crops[name]?.[3]||"🌿";
   return <main className="ff"><div className="ff-wrap">
-    <header><Link to="/guide">‹ 导航</Link><strong>灵宠农场</strong>
+    <header><BackButton /><strong>灵宠农场</strong>
       {me?<b>🪙 {me.coins}</b>:<span>🌾</span>}</header>
     {note&&<div role="status" className="ff-note">{note} <button onClick={()=>view(visit?.id)}>刷新</button></div>}
     <section className="ff-sky">

@@ -1,3 +1,4 @@
+import BackButton from "../components/BackButton";
 import { Link } from "react-router-dom";
 
 import { useEffect, useRef, useState } from "react";
@@ -489,6 +490,7 @@ export default function Photography() {
     <div
       className="photography-page"
     >
+      <BackButton corner />
 
 
       {/* ================================ */}
@@ -699,10 +701,7 @@ export default function Photography() {
           <span>自动重播</span>
         </button>
 
-        <Link className="photo-control-button photo-guide-link" to="/guide">
-          <span aria-hidden="true">←</span>
-          <span>返回导航页</span>
-        </Link>
+
 
 
       </div>

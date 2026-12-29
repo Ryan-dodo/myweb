@@ -1,6 +1,7 @@
+import BackButton from "../components/BackButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeftOutlined, CameraOutlined, CloudUploadOutlined, DeleteOutlined, SearchOutlined, CloseOutlined, ExpandOutlined } from "@ant-design/icons";
+import { CameraOutlined, CloudUploadOutlined, DeleteOutlined, SearchOutlined, CloseOutlined, ExpandOutlined } from "@ant-design/icons";
 import api from "../api/axios";
 import { readGallery, watchGallery, uploadImage, notifyGallery } from "../api/gallery";
 import "./files.css";
@@ -103,7 +104,7 @@ export default function Files() {
   return <main className="library">
     <div className="library-shell">
       <nav className="library-row">
-        <Link to="/guide"><ArrowLeftOutlined /> 返回导航页</Link>
+        <BackButton />
         <Link to="/photography"><CameraOutlined /> 照片墙</Link>
       </nav>
       <header><h1>文件中心</h1><p>Memories · Moments · Life</p></header>

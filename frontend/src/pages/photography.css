@@ -4,7 +4,7 @@
 /* ================================================= */
 
 .photography-page {
-  width: 100vw;
+  width: 100%;
   height: 100vh;
 
   position: relative;
@@ -385,7 +385,7 @@
 
   padding: 50px;
 
-  border-radius: 28px;
+  border-radius: var(--ui-panel);
 
   border:
     1px solid
@@ -469,7 +469,7 @@
 
   box-sizing: border-box;
 
-  border-radius: 14px;
+  border-radius: var(--ui-control);
 
   border:
     1px solid
@@ -644,12 +644,12 @@
   .falling-photo:hover .photo-card { transform: none; }
   .photo-controls {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     width: min(96%, 460px);
     margin: 6px auto 10px;
     gap: 0;
     border: 1px solid #ffffff24;
-    border-radius: 20px;
+    border-radius: var(--ui-panel);
     background: #101725aa;
   }
   .photo-controls .photo-control-button {
@@ -667,7 +667,7 @@
   .photo-controls .photo-control-button:hover { background: #ffffff12; transform: none; }
   .wall-notice { max-width: 100%; white-space: normal; }
   @media (max-height: 500px) {
-    .photography-header { padding: 6px 0; }
+    .photography-header { padding: 12px 0; min-height: 58px; }
     .photography-header h1 { font-size: 21px; }
     .photography-header p { display: none; }
     .photo-controls { margin: 3px auto 5px; }

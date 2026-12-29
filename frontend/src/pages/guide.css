@@ -1,5 +1,5 @@
 .guide-page {
-  width: 100vw;
+  width: 100%;
   min-height: 100vh;
 
   background: #0d1117;
@@ -106,7 +106,7 @@
   flex-direction: column;
   justify-content: space-between;
 
-  border-radius: 24px;
+  border-radius: var(--ui-panel);
 
   border: 1px solid rgba(255,255,255,0.08);
 
@@ -213,7 +213,7 @@
     gap: 10px;
     justify-content: flex-start;
     text-align: left;
-    border-radius: 18px;
+    border-radius: var(--ui-panel);
     background: linear-gradient(135deg, #ffffff10, #ffffff06);
     border-color: #ffffff19;
     backdrop-filter: none;
@@ -243,7 +243,7 @@
     font-size: 23px;
     line-height: 1;
     background: color-mix(in srgb, var(--tile-color) 15%, transparent);
-    border-radius: 12px;
+    border-radius: var(--ui-control);
   }
   .tile-info h3 { margin: 0 0 3px; font-size: 16px; line-height: 1.4; }
   .tile-info p { color: #b6c5da; font-size: 12px; line-height: 1.45; }
@@ -261,3 +261,5 @@
   .guide-dashboard { gap: 9px; }
   .dashboard-tile { padding: 11px; min-height: 114px; }
 }
+
+@media(max-width:420px){ .guide-hero h1{font-size:clamp(21px,6.6vw,27px);letter-spacing:0} .guide-hero{padding-top:10px} }

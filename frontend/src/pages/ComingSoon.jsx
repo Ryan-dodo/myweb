@@ -1,3 +1,4 @@
+import BackButton from "../components/BackButton";
 import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import "./comingSoon.css";
@@ -28,6 +29,7 @@ export default function ComingSoon({ name }) {
 
   return (
     <main className="coming-soon">
+      <BackButton corner onBack={back} label={state?.fromAccount ? "返回个人中心" : "返回导航"} />
       <section style={{ "--duration": seconds + "s" }}>
         <svg width="76" height="76" viewBox="0 0 80 80" fill="none" aria-hidden="true">
           <circle cx="40" cy="40" r="36" stroke="#ffffff20" strokeWidth="3" />
@@ -39,7 +41,6 @@ export default function ComingSoon({ name }) {
         <div>{name}</div>
         <h1>开发中</h1>
         <p role="timer">{left} 秒后自动返回{state?.fromAccount ? "个人中心" : "导航页"}</p>
-        <button onClick={back}>← 立即返回</button>
       </section>
     </main>
   );
