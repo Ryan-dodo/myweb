@@ -1,4 +1,7 @@
+from fastapi.concurrency import run_in_threadpool
 import screws
+import zlib
+import board_image
 import board
 import invites
 import asyncio
@@ -31,7 +34,7 @@ from database import (
     SessionLocal,
     User,
     Message,
-    ChatRoom, ChatAvatar,
+    ChatRoom, ChatAvatar, ChatPhoto,
 )
 import os
 from dotenv import load_dotenv
@@ -222,10 +225,53 @@ def update_avatar(request: Request, data: dict):
     icon = data.get("icon")
     if icon not in AVATARS + [""]:
         raise HTTPException(400, "请选择有效头像")
+    return replace_avatar(uid, icon)
+
+
+def replace_avatar(uid, icon, image=None):
+    # Serialize replacements and commit the reference and bytes together.
     with SessionLocal() as session:
+        session.query(ChatPhoto).filter_by(uid=uid).delete()
+        if image is not None:
+            session.add(ChatPhoto(uid=uid,image=image))
         session.merge(ChatAvatar(uid=uid,icon=icon))
         session.commit()
     return {"icon":icon}
+
+
+AVATAR_SIZE = 96
+
+
+@app.post("/api/chat/avatar/photo")
+async def upload_avatar(request: Request):
+    uid, _ = identity(request)
+    if not uid:
+        raise HTTPException(401,"请先登录")
+    if request.headers.get("content-type") != "application/octet-stream":
+        raise HTTPException(415,"头像格式错误")
+    stride = AVATAR_SIZE * 3
+    size = stride * AVATAR_SIZE
+    pixels = bytearray()
+    async for part in request.stream():
+        if len(pixels)+len(part)>size:
+            raise HTTPException(413,"头像过大")
+        pixels.extend(part)
+    if len(pixels)!=size:
+        raise HTTPException(400,"头像数据不完整")
+    rows = b"".join(b"\0"+pixels[i:i+stride] for i in range(0,size,stride))
+    image = board_image.png(zlib.compress(rows),AVATAR_SIZE)
+    return await run_in_threadpool(replace_avatar,uid,f"/api/chat/avatar/{uid}/{uuid.uuid4().hex}",image)
+
+
+@app.get("/api/chat/avatar/{uid}/{version}")
+def avatar_image(uid: int, version: str):
+    with SessionLocal() as session:
+        row = session.query(ChatPhoto.image).join(ChatAvatar,ChatAvatar.uid==ChatPhoto.uid).filter(
+            ChatPhoto.uid==uid, ChatAvatar.icon==f"/api/chat/avatar/{uid}/{version}").first()
+        if not row:
+            raise HTTPException(404,"头像已更换")
+        return Response(row.image, media_type="image/png",headers={
+            "Cache-Control":"private, no-cache","X-Content-Type-Options":"nosniff"})
 
 
 def latest_other(session, uid):

@@ -7,7 +7,7 @@ from sqlalchemy import (
     create_engine,
     Column,
     Integer,
-    String,
+    String, LargeBinary,
     DateTime,
     func,
     ForeignKey
@@ -135,7 +135,13 @@ class Message(Base):
 class ChatAvatar(Base):
     __tablename__ = "chat_avatars"
     uid = Column(Integer, primary_key=True)
-    icon = Column(String(8), nullable=False)
+    icon = Column(String(80), nullable=False)
+
+
+class ChatPhoto(Base):
+    __tablename__ = "chat_photos"
+    uid = Column(Integer, primary_key=True)
+    image = Column(LargeBinary, nullable=False)
 
 
 class ChatRoom(Base):

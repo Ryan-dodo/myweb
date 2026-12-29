@@ -8,19 +8,55 @@ import "./OurPage.css";
 const emojis = ["😀","😂","🤣","😍","🥰","😘","👍","👎","🎉","🔥","❤️","💯","🏀","⚽","🎮","💻"];
 const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit" });
 
+async function avatarPixels(file){
+  if(!/^image\/(jpeg|png|webp)$/i.test(file.type))throw Error("请选择 JPG、PNG 或 WebP 图片");
+  if(file.size>12*1024*1024)throw Error("请选择 12 MB 以内的图片");
+  const url=URL.createObjectURL(file);
+  try{
+    const image=new Image();
+    await new Promise((resolve,reject)=>{
+      image.onload=resolve;
+      image.onerror=()=>reject(Error("无法读取这张图片，请重新选择"));
+      image.src=url;
+    });
+    const size=96,w=image.naturalWidth,h=image.naturalHeight,side=Math.min(w,h);
+    const canvas=document.createElement("canvas");
+    canvas.width=canvas.height=size;
+    const ctx=canvas.getContext("2d");
+    ctx.fillStyle="#203047";
+    ctx.fillRect(0,0,size,size);
+    ctx.imageSmoothingQuality="high";
+    ctx.drawImage(image,(w-side)/2,(h-side)/2,side,side,0,0,size,size);
+    const rgba=ctx.getImageData(0,0,size,size).data;
+    return rgba.filter((_,i)=>i%4!==3);
+  }finally{URL.revokeObjectURL(url)}
+}
+
+function avatarContent(icon,fallback){
+  return icon?.startsWith("/api/chat/avatar/")?<img src={icon} alt="" />:icon||fallback;
+}
+
 function RoomSettings({ room, close, renamed }) {
   const dialog = useRef(null);
+  const picker=useRef(null);
   const [name, setName] = useState(room.name);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => { dialog.current.showModal(); }, []);
-  async function changeAvatar(icon){
+  async function changeAvatar(icon,file){
+    if(busy)return;
     setBusy(true);
+    setError("");
     try{
-      await api.post("/api/chat/avatar",{icon});
-      renamed(room.name,icon);
+      const result=file?await api.post("/api/chat/avatar/photo",await avatarPixels(file),
+        {headers:{"Content-Type":"application/octet-stream"},timeout:12000}):
+        await api.post("/api/chat/avatar",{icon});
+      renamed(room.name,result.icon);
       close();
-    }catch{setError("头像保存失败，请稍后重试");setBusy(false)}
+    }catch(err){
+      setError(err.response?.data?.detail||(err.isAxiosError?"头像保存失败，请稍后重试":err.message));
+      setBusy(false);
+    }
   }
   async function save(event) {
     event.preventDefault();
@@ -41,6 +77,13 @@ function RoomSettings({ room, close, renamed }) {
       {room.viewer&&room.avatars&&<fieldset className="avatar-picker"><legend>我的头像 · 点击更换</legend>
         {["",...room.avatars].map(icon=><button type="button" key={icon} disabled={busy}
           aria-pressed={icon===room.avatar} onClick={()=>changeAvatar(icon)}>{icon||"默认"}</button>)}
+        <input hidden type="file" aria-label="选择头像图片" ref={picker} accept="image/jpeg,image/png,image/webp"
+          onChange={e=>{const file=e.target.files[0];e.target.value="";if(file)changeAvatar(null,file)}}/>
+        <button type="button" className="avatar-upload" disabled={busy} onClick={()=>picker.current.click()}>
+          <span className="room-avatar">{avatarContent(room.avatar,"＋")}</span>
+          {busy?"正在保存…":"上传图片作为头像"}
+        </button>
+        <small>公开显示 · 居中裁剪 · 更换后删除旧图</small>
       </fieldset>}
       <label>群名称
         <input value={name} readOnly={!room.canRename} onChange={e => setName(e.target.value)} />
@@ -94,7 +137,9 @@ export default function OurPage() {
         const last = rows.at(-1)?.id ?? 0;
         if (!pinned.current && last > latest.current) setUnread(true);
         latest.current = last;
-        setMessages(old => result.more ? [...old.filter(m => m.id < rows[0].id), ...rows] : rows);
+        const icons=new Map(rows.map(m=>[m.sender_id,m.avatar]));
+        setMessages(old => result.more ? [...old.filter(m => m.id < rows[0].id)
+          .map(m=>icons.has(m.sender_id)?{...m,avatar:icons.get(m.sender_id)}:m), ...rows] : rows);
       }
     } catch {
       if (token === version.current) setOffline(true);
@@ -177,7 +222,7 @@ export default function OurPage() {
   }
   function avatar(id, name, icon) {
     return <span className="room-avatar" aria-hidden="true" style={{ "--hue": (id * 83 + 120) % 360 }}>
-      {icon||Array.from(name || "友")[0]}
+      {avatarContent(icon,Array.from(name || "友")[0])}
     </span>;
   }
 

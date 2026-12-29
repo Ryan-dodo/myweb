@@ -45,8 +45,8 @@ def paint(raw, stroke):
                     raw[pos+3*left:pos+3*right] = color*(right-left)
 
 
-def png(compressed):
+def png(compressed, size=SIZE):
     def chunk(kind, data):
         return pack(">I",len(data))+kind+data+pack(">I",zlib.crc32(kind+data))
-    header = pack(">IIBBBBB", SIZE, SIZE, 8, 2, 0, 0, 0)
+    header = pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
     return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",header)+chunk(b"IDAT",compressed)+chunk(b"IEND",b"")
