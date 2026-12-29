@@ -120,3 +120,59 @@ class SharedTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             board.compact()
         self.assertEqual(board.read(0).body, original)
+
+    def test_clear_and_restore_with_concurrent_strokes(self):
+        board.initialize()
+        def draw(i):
+            return board.draw(self.req,board.Stroke(key=str(i)*32,color="#001122",width=4,points=[[i,i]]))
+        def action(name,seq):
+            board.manage(self.req,board.BoardAction(action=name,seq=seq))
+        with self.assertRaises(HTTPException):
+            action("clear",0)
+        with patch("board.identity",return_value=(1,False)), patch("board.display_name",return_value="Ryan"):
+            board.enter("Ryan")
+            draw(1)
+            draw(1)
+            draw(2)
+            with self.assertRaises(HTTPException):
+                action("clear",1)
+            original = board.read(0).body
+            action("clear",2)
+            self.assertEqual(board.read(2).body,board.board_image.png(board.BLANK))
+            feed=board.events(self.req,board.Response())
+            self.assertEqual(feed["items"][1]["amount"],2)
+            self.assertEqual(feed["items"][2]["action"],"进入画板")
+            token=feed["undo"]
+            with patch("board.identity",return_value=(2,False)):
+                with self.assertRaises(HTTPException):
+                    action("undo",token)
+                draw(3)
+                draw(4)
+            board.compact()
+            with self.assertRaises(HTTPException):
+                action("clear",5)
+            action("undo",token)
+            restored=board.read(5)
+            self.assertEqual(original,restored.body)
+            newer=json.loads(board.read(int(restored.headers["X-Board-Sequence"])).body)
+            self.assertEqual([x[1]["key"] for x in newer],["3"*32,"4"*32])
+            self.assertEqual(draw(3)["id"],newer[0][0])
+            with self.assertRaises(HTTPException):
+                action("undo",token)
+
+    @patch("board.identity",return_value=(1,False))
+    @patch("board.display_name",return_value="Ryan")
+    def test_clear_expiry(self,*_):
+        board.initialize()
+        with patch("board.time.time",return_value=1000000):
+            for i in range(101):
+                board.enter("访客")
+            board.draw(self.req,board.Stroke(key="a"*32,color="#112233",width=9,points=[[50,50]]))
+            board.manage(self.req,board.BoardAction(action="clear",seq=1))
+            self.assertEqual(len(board.events(self.req,board.Response())["items"]),100)
+        with patch("board.time.time",return_value=1000061):
+            with self.assertRaises(HTTPException):
+                board.manage(self.req,board.BoardAction(action="undo",seq=2))
+            board.compact()
+            with closing(sqlite3.connect(board.DB)) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM board_undo").fetchone()[0],0)

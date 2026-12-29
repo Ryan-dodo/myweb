@@ -1,3 +1,4 @@
+import {Link} from "react-router-dom";
 import BackButton from "../components/BackButton";
 import {useEffect,useRef,useState} from "react";
 import "./board.css";
@@ -157,11 +158,78 @@ function connect(canvas,status){
   void push();
   const timer=setInterval(()=>{if(!document.hidden)void pull()},2000);
   window.addEventListener("pagehide",finish);
-  return {start,move,end(e){if(e.pointerId===pointer)finish()},close(){
+  return {pull,revision:()=>ready&&!offline&&!queue.length&&!current?seq:null,start,move,end(e){if(e.pointerId===pointer)finish()},close(){
     finish();closed=true;
     clearInterval(timer);clearTimeout(retry);
     window.removeEventListener("pagehide",finish);
   }};
+}
+
+const clock=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false});
+
+function SharedLog({session,status}){
+  const [feed,setFeed]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [note,setNote]=useState("");
+  const latest=useRef(0);
+  async function refresh(){
+    const version=++latest.current;
+    try{
+      const res=await fetch("/api/board/events",{cache:"no-store"});
+      if(!res.ok)throw Error();
+      const data=await res.json();
+      if(version===latest.current)setFeed(data);
+    }catch{
+      if(version===latest.current)setFeed(null);
+    }
+  }
+  useEffect(()=>{
+    const timer=setTimeout(refresh,0);
+    const poll=setInterval(()=>{if(!document.hidden)void refresh()},4000);
+    return ()=>{clearTimeout(timer);clearInterval(poll)};
+  },[]);
+  useEffect(()=>{
+    if(!feed?.remaining)return;
+    const tick=setTimeout(()=>setFeed(old=>old===feed?{...old,remaining:old.remaining-1}:old),1000);
+    return ()=>clearTimeout(tick);
+  },[feed]);
+  async function apply(action){
+    if(busy)return;
+    const seq=action==="undo"?feed.undo:session.current.revision();
+    if(seq===null)return setNote("请等画板同步完成");
+    if(action==="clear"&&!window.confirm("确认清空所有人共用的画板？60 秒内可撤回，之后无法恢复。"))return;
+    setBusy(true);
+    try{
+      const res=await fetch("/api/board/manage",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action,seq})});
+      const data=await res.json();
+      setNote(res.ok?(action==="undo"?"已恢复原画，保留新增笔画。":"已清空共享画板。"):data.detail||"操作失败");
+    }catch{setNote("暂时无法确认结果，请检查同步状态。")}
+    finally{
+      await Promise.all([refresh(),session.current?.pull()]);
+      setBusy(false);
+    }
+  }
+  return <>
+    <div className="board-actions">
+      <small role="status">{note||"所有人共用 · 自动保存"}</small>
+      {!feed?<button onClick={refresh}>刷新动态</button>:
+        !feed.loggedIn?<Link to="/?next=board">登录后可清空</Link>:
+        feed.remaining>0?<button disabled={busy||!feed.undo} onClick={()=>apply("undo")}>
+          {feed.undo?"撤回清空":"暂不可清空"} · {feed.remaining}s</button>:
+        <button disabled={busy||status!=="已同步"} onClick={()=>apply("clear")}>一键清空</button>}
+    </div>
+    <aside className="board-log">
+      <h2>画板动态 <small>公开 · 北京时间</small></h2>
+      <p>记录进入与绘画操作，保留近 7 天内最新 100 条。</p>
+      <ol>{feed?.items?.map(item=><li key={item.id}>
+        <time>{clock.format(item.ts*1000)}</time>
+        <bdi>{item.who}</bdi>
+        <span>{item.action}{item.amount>1?" × "+item.amount:""}</span>
+      </li>)}</ol>
+      {feed&&!feed.items?.length&&<p>暂时没有动态</p>}
+    </aside>
+  </>;
 }
 
 export default function Board(){
@@ -192,6 +260,6 @@ export default function Board(){
         <span>{size}</span>
       </div>
     </footer>
-    <p>大家共用一张画布 · 绘画和擦除都会自动保存</p>
+    <SharedLog session={session} status={status}/>
   </section></main>;
 }

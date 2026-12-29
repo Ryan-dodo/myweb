@@ -23,7 +23,7 @@ function LoginPage() {
   const [isRegister, setIsRegister] = useState(false);
 
   const next = new URLSearchParams(window.location.search).get("next");
-  const origin = ["files", "ai", "setting", "ourpage"].includes(next) ? "/" + next : null;
+  const origin = ["files", "ai", "setting", "ourpage", "board"].includes(next) ? "/" + next : null;
   return (
     <div className={isRegister || origin ? "login-page with-back" : "login-page"}>
       {isRegister ? <BackButton corner label="返回登录" onBack={() => setIsRegister(false)} />

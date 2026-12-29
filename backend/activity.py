@@ -1,5 +1,6 @@
 """Public page visits with server-verified account names. Never store URLs, user IDs or IPs."""
 import asyncio
+import board
 import logging
 import sqlite3
 import time
@@ -51,7 +52,6 @@ def record(visit: Visit, request: Request):
         raise HTTPException(422, "未知模块")
     uid, _ = identity(request)
     now = int(time.time())
-    who = "访客"
     # Only use the trusted ASGI client address in memory.
     source = uid or (request.client.host if request.client else "guest")
     with _lock:
@@ -63,11 +63,9 @@ def record(visit: Visit, request: Request):
         if counts.get(source, 0) >= 60:
             raise HTTPException(429, "访问过于频繁")
         counts[source] = counts.get(source, 0) + 1
-    if uid:
-        with closing(sqlite3.connect(ACCOUNTS)) as accounts:
-            row = accounts.execute("SELECT username FROM users WHERE id=?", (uid,)).fetchone()
-            if row:
-                who = row[0]
+    who = board.display_name(uid, ACCOUNTS)
+    if visit.page == "/board":
+        board.enter(who)
     with closing(sqlite3.connect(DB)) as db, db:
         db.execute("INSERT INTO visits(ts,who,page) VALUES(?,?,?)", (now, who, page))
 

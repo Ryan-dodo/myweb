@@ -1,10 +1,11 @@
 """A shared snapshot plus ordered, retry-safe incremental strokes."""
 import asyncio
 import logging
+
 import board_image
 from contextlib import closing
 from threading import Lock
-from typing import Annotated
+from typing import Annotated, Literal
 import sqlite3
 import time
 import zlib
@@ -14,6 +15,9 @@ from pydantic import BaseModel, Field
 from gallery import identity
 
 DB = "board.db"
+UNDO_SECONDS = 60
+WEEK = 7*86400
+BLANK = zlib.compress(board_image.canvas(None))
 router = APIRouter()
 Coord = Annotated[int, Field(strict=True, ge=0, le=1024)]
 minute_counts = {}
@@ -38,13 +42,54 @@ def initialize():
         db.execute("CREATE INDEX IF NOT EXISTS receipt_expiry ON receipts(expires)")
 
 
+        db.execute("""CREATE TABLE IF NOT EXISTS board_undo(
+            slot INTEGER PRIMARY KEY CHECK(slot=1), seq INTEGER, owner INTEGER,
+            expires INTEGER, pixels BLOB NOT NULL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS board_events(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, who TEXT, action TEXT, amount INTEGER)""")
+
+
+def display_name(uid, accounts="myweb.db"):
+    if uid:
+        with closing(sqlite3.connect(accounts)) as db:
+            row = db.execute("SELECT username FROM users WHERE id=?", (uid,)).fetchone()
+            if row:
+                return row[0]
+    return "访客"
+
+
+def log_event(db, who, action):
+    now = int(time.time())
+    if action in ("画画", "擦除"):
+        merged = db.execute("""UPDATE board_events SET ts=?, amount=amount+1
+            WHERE id=(SELECT max(id) FROM board_events) AND who=? AND action=? AND ts>?""",
+            (now, who, action, now-60))
+        if merged.rowcount:
+            return
+    db.execute("INSERT INTO board_events(ts,who,action,amount) VALUES(?,?,?,1)", (now,who,action))
+    db.execute("DELETE FROM board_events WHERE id <= (SELECT max(id)-100 FROM board_events)")
+
+
+def enter(who):
+    with closing(sqlite3.connect(DB)) as db, db:
+        log_event(db,who,"进入画板")
+
+
 def compact():
+
     with closing(sqlite3.connect(DB)) as db:
         with db:
+            now = int(time.time())
+            db.execute("DELETE FROM board_events WHERE ts<=?", (now-WEEK,))
+            db.execute("DELETE FROM board_undo WHERE expires<=?", (now,))
+            if db.execute("SELECT 1 FROM board_undo").fetchone():
+                return False
             db.execute("DELETE FROM receipts WHERE expires<=?", (int(time.time()),))
         # Release the read lock before rasterizing so users can keep drawing.
         with db:
             db.execute("BEGIN")
+            if db.execute("SELECT 1 FROM board_undo").fetchone():
+                return False
             previous = db.execute("SELECT seq,pixels FROM snapshot").fetchone()
             rows = db.execute("SELECT id,data FROM strokes ORDER BY id LIMIT 1024").fetchall()
         if not rows:
@@ -113,12 +158,14 @@ def draw(request: Request, stroke: Stroke):
         if receipt:
             return {"id":receipt[0]}
         # Older databases lack AUTOINCREMENT. Never reuse a compacted ID.
-        db.execute("""INSERT OR IGNORE INTO strokes(id,token,data)
+        inserted = db.execute("""INSERT OR IGNORE INTO strokes(id,token,data)
             SELECT coalesce((SELECT max(id) FROM strokes),(SELECT seq FROM snapshot),0)+1,?,?""",
                    (stroke.key, payload))
         seq, stored = db.execute("SELECT id,data FROM strokes WHERE token=?", (stroke.key,)).fetchone()
         if stored != payload:
             raise HTTPException(409, "重复笔画编号")
+        if inserted.rowcount:
+            log_event(db,display_name(uid),"擦除" if stroke.color.lower()=="#ffffff" else "画画")
         return {"id": seq}
 
 
@@ -134,3 +181,65 @@ def read(after: int = Query(0, ge=0, le=2**53)):
     body = b"[" + b",".join(b"["+str(seq).encode()+b","+zlib.decompress(data)+b"]"
                             for seq, data in rows) + b"]"
     return Response(body, media_type="application/json", headers={"Cache-Control":"no-store"})
+
+
+class BoardAction(BaseModel):
+    action: Literal["clear", "undo"]
+    seq: int = Field(ge=0, le=2**53)
+
+
+@router.get("/api/board/events")
+def events(request: Request, response: Response):
+    uid, admin = identity(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    now = int(time.time())
+    with closing(sqlite3.connect(DB)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
+        undo = db.execute("SELECT seq,owner,expires FROM board_undo WHERE expires>?", (now,)).fetchone()
+        rows = db.execute("""SELECT id,ts,who,action,amount FROM board_events
+            WHERE ts>? ORDER BY id DESC LIMIT 100""", (now-WEEK,)).fetchall()
+        return dict(loggedIn=bool(uid), items=[dict(r) for r in rows],
+                    remaining=undo["expires"]-now if undo else 0,
+                    undo=undo["seq"] if undo and (admin or uid==undo["owner"]) else None)
+
+
+@router.post("/api/board/manage")
+def manage(request: Request, edit: BoardAction):
+    uid, admin = identity(request)
+    if not uid:
+        raise HTTPException(401, "请先登录")
+    who = display_name(uid)
+    if edit.action == "clear":
+        # Rasterize outside the writer transaction, then check the exact view.
+        while compact():
+            pass
+    with closing(sqlite3.connect(DB)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        now = int(time.time())
+        undo = db.execute("SELECT seq,owner,expires FROM board_undo WHERE expires>?", (now,)).fetchone()
+        base = db.execute("SELECT coalesce(max(seq),0) FROM snapshot").fetchone()[0]
+        last = db.execute("SELECT max(id) FROM strokes").fetchone()[0] or base
+        if edit.action == "clear":
+            if undo:
+                raise HTTPException(409, "上一次清空仍可撤回，请稍后再试")
+            if last != edit.seq or last != base:
+                raise HTTPException(409, "画板刚有更新，请同步后重新确认")
+            if not base or db.execute("SELECT pixels FROM snapshot").fetchone()[0] == BLANK:
+                raise HTTPException(409, "画板已经是空白了")
+            db.execute("""INSERT OR REPLACE INTO board_undo
+                SELECT 1,?,?,?,pixels FROM snapshot""", (base+1,uid,now+UNDO_SECONDS))
+            db.execute("UPDATE snapshot SET seq=?,pixels=?", (base+1,BLANK))
+            log_event(db,who,"清空画板")
+        else:
+            if not undo or undo[0] != edit.seq or base != edit.seq:
+                raise HTTPException(409, "撤回已过期或已完成")
+            if not admin and uid != undo[1]:
+                raise HTTPException(403, "仅清空者或管理员可撤回")
+            # Rebase newer strokes above the restored canvas. All new IDs exceed
+            # every client's old cursor, preserving order without copying pixels.
+            db.execute("UPDATE strokes SET id=id+?", (last+1-base,))
+            db.execute("UPDATE snapshot SET seq=?,pixels=(SELECT pixels FROM board_undo)", (last+1,))
+            db.execute("DELETE FROM board_undo")
+            log_event(db,who,"撤回清空")
+    return {"success": True}
