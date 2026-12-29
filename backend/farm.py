@@ -13,6 +13,7 @@ from gallery import identity
 
 router = APIRouter()
 DAY = 86400
+PLAYDATE_SECONDS = 3 * 3600
 CHECKIN = 20
 LIMIT = 10
 STAKE = 5
@@ -237,9 +238,9 @@ def socialize(db, uid, f, move, now):
         require(f.get("away_until",0)<=now, "小狗还在外面玩")
         require(len(daily["trips"])<5 and target not in daily["trips"], "今日串门次数已用完或已去过这家")
         daily["trips"].append(target)
-        f["away_until"] = now+600
+        f["away_until"] = now + PLAYDATE_SECONDS
         f["away_to"] = target
-        other["guest"] = dict(dog=f["dog"],stage=pet(f,now)["stage"],until=now+600,
+        other["guest"] = dict(dog=f["dog"],stage=pet(f,now)["stage"],until=f["away_until"],
                               name=f.get("nickname") or "小狗")
         event = secrets.choice(["一起追蝴蝶", "分享了小饼干", "一起在草地打滚", "挖到了小宝箱"])
         if event=="挖到了小宝箱":

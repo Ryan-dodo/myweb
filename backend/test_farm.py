@@ -68,7 +68,12 @@ class FarmTest(unittest.TestCase):
         self.act(1,"playdate",target=2)
         self.assertEqual(self.act(2,"view")["me"]["guest"]["name"],"可乐")
         self.assertGreaterEqual(self.act(2,"view")["me"]["pet"]["bond"],3)
-        self.now += 600
+        self.assertEqual(load(self.db,1)["away_until"], self.now + 10800)
+        self.now += 10799
+        self.assertIn("guest",self.act(2,"view")["me"])
+        with self.assertRaises(HTTPException):
+            self.act(1,"playdate",target=-1)
+        self.now += 1
         self.assertNotIn("guest",self.act(2,"view")["me"])
         with self.assertRaises(HTTPException):
             self.act(1,"playdate",target=2)

@@ -133,7 +133,7 @@ function Puppy({me,visit,now,run,busy}){
     {guest?.until>now&&<p>🐾 {guest.name}正在这里玩，还剩 {duration(guest.until-now)}</p>}
     {visit?<>
       <button className="ff-trip" disabled={busy||playing||played||daily.trips.length>=5} onClick={()=>call("playdate")}>
-        {playing?"串门中 · "+duration(me.away_until-now):played?"今天来玩过啦":"派小狗串门 · "+daily.trips.length+"/5"}
+        {playing?"串门中 · "+duration(me.away_until-now):played?"今天来玩过啦":"串门 3 小时 · "+daily.trips.length+"/5"}
       </button>
       <h4>{helped?"今天已帮助这家":"帮邻居一把 · "+daily.helped.length+"/5"}</h4>
       {!helped&&<div className="ff-helps">{visit.help.map(action=>
@@ -269,7 +269,7 @@ export default function Farm(){
       <p>5 级进入青年，13 级成年。从 1 级起最快十年升到 100 级。随时可更换灵宠，降 5 级，最低保留 1 级。</p>
       <h3>灵宠互动</h3>
       <p>点击小狗取名或摸摸脑袋，每天可抚摸 5 次。抚摸、喂食、帮忙各加 2 点亲密度，串门双方各加 3 点，上限 100。不同性格有专属双倍互动。亲密度达到 20、60、100 时解锁新称号。</p>
-      <p>去邻居家点小狗即可串门或互助。串门持续 10 分钟，可以一起玩或挖到金币，不影响防守。串门和互助每天各 5 次，每家各一次。</p>
+      <p>去邻居家点小狗即可串门或互助。串门持续 3 小时，可以一起玩或挖到金币，不影响防守。串门和互助每天各 5 次，每家各一次。</p>
       <p>浇水和除草自动选择第一块适合的地，除草缩短剩余时间 20%。可以花 10 金币喂饥饿的小狗，首次喂食留给主人。洗澡增加对方亲密度，看家让对方一小时内防守胜率提升 3 个百分点。</p>
       <h3>签到与串门</h3>
       <p>首日签到领 20 金币，连续每天多领 2 金币，第 7 天起每天 32 金币。漏签后从头计算。签到、偷菜和主动对决次数在北京时间零点刷新。</p>
