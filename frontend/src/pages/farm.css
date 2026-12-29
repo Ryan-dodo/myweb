@@ -33,7 +33,6 @@
 .ff .ff-neighbor{display:flex;width:100%;background:#e5efd4;color:#2e5834;margin-top:10px}
 .ff-neighbor span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ff-neighbor b{flex:none}
-.ff summary{cursor:pointer;font-weight:bold}
 .ff-note{position:sticky;top:6px;z-index:2;text-align:center;padding:7px;background:#ffe5a2;color:#563b17;border-radius:var(--ui-control);margin-bottom:10px}
 .ff-note button{padding:3px 8px}
 .ff-shade{position:fixed;inset:0;background:#122316bb;display:grid;place-items:center;z-index:4}
@@ -69,10 +68,19 @@
 .ff-events article{border-bottom:1px solid #dfd9c5;padding:10px 0;overflow-wrap:anywhere}
 .ff-events time{color:#4c5e41;font-size:12px}
 .ff .ff-info h2 {color:#000}
-.ff-checkin {background:#fff1c7;color:#604320;padding:8px 14px}
-.ff-checkin button {padding:6px 12px;background:#276845;color:white}
-.ff-checkin button:disabled {background:#e8dbb8;color:#655636}
 .ff-shade [aria-label="对决结果"] button {margin-top:16px}
-.ff .ff-history {width:100%;margin-top:16px;background:#284f3b;color:#ffedb4;border:1px solid #ffffff26}
 .ff-news h2 {color:#245534}
 .ff-news article {line-height:1.7}
+.ff-tools{display:flex;gap:4px;padding:4px;margin-bottom:10px;background:#102e27;border-radius:var(--ui-panel)}
+.ff .ff-tools button{flex:1;min-height:38px;padding:6px 0;font-size:clamp(12px,3.5vw,14px);background:transparent;color:#fff9e8}
+.ff .ff-tools button:first-child:not([aria-expanded]):enabled{background:#ffe09a;color:#553711}
+.ff .ff-tools button[aria-expanded=true]{background:#35694f}
+.ff .ff-tools button:disabled{color:#b5c9bb}
+.ff .ff-manual{margin:0 0 12px}
+.ff-manual h3:not(:first-child){border-top:1px solid #dedcc5;padding-top:12px}
+.ff-manual table{width:100%;font-size:13px;border-collapse:collapse;text-align:right;margin-bottom:12px}
+.ff-manual :is(th,td){padding:5px 2px}
+.ff-manual :is(th,td):first-child{text-align:left}
+.ff-manual thead,.ff-manual tr:nth-child(even){background:#eeefd8}
+.ff-basket{background:#fff1c7;color:#604320;padding:8px 12px;margin-top:10px;border-radius:var(--ui-panel);font-size:13px}
+.ff-basket button{flex:none}

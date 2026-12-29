@@ -46,6 +46,7 @@ function Dog({stage="幼年",dog=0}){
 
 export default function Farm(){
   const [pick,select]=useState(0),[changing,change]=useState(false);
+  const [manual,setManual]=useState(false);
   const [data,setData]=useState(null), [note,notify]=useState(""), [busy,setBusy]=useState(false);
   const [now,setNow]=useState(0),[seed,choose]=useState("萝卜"),[cheers,cheer]=useState(0);
   const [news,setNews]=useState([]);
@@ -135,6 +136,31 @@ export default function Farm(){
     <header><BackButton /><strong>灵宠农场</strong>
       {me?<b>🪙 {me.coins}</b>:<span>🌾</span>}</header>
     {note&&<div role="status" className="ff-note">{note} <button onClick={()=>view(visit?.id)}>刷新</button></div>}
+    <div className="ff-tools">
+      {me&&!visit&&data.reward>0&&<button disabled={busy||me.day===me.signed} onClick={()=>run("checkin")}>
+        {me.day===me.signed?"已签到":"签到 +"+data.reward}</button>}
+      <button aria-expanded={manual} onClick={()=>{change(false);setManual(!manual);}}>农场手册</button>
+      {me&&!visit&&<button disabled={busy} aria-expanded={changing} onClick={()=>{setManual(false);select(pet.dog??0);change(!changing);}}>换灵宠</button>}
+      {me&&!visit&&news.length>0&&<button onClick={()=>{setClosed(false);setHistory(true);}}>更新记录</button>}
+    </div>
+    {manual&&<section className="ff-card ff-manual">
+      <h3>种植与卖菜</h3>
+      <p>开垦土地，选种后点地播种，再浇水。成熟后点地收获。收获和偷来的菜都进菜篮，手动卖出才有金币。</p>
+      {data?.crops&&<table><thead><tr><th>作物</th><th>种价</th><th>售价</th><th>成熟时间</th></tr></thead>
+        <tbody>{Object.entries(data.crops).map(([name,[cost,value,time]])=><tr key={name}>
+          <td>{icon(name)} {name}</td><td>{cost} 金</td><td>{value} 金</td><td>{duration(time)}</td>
+        </tr>)}</tbody></table>}
+      <h3>灵宠成长</h3>
+      <p>首次喂食后开始成长，离线也有效。喂食后 24 小时内正常成长，之后降至 30%，满三天暂停。</p>
+      <p>5 级进入青年，13 级成年，最快十年升到 100 级。随时可更换灵宠，降 5 级，最低保留 1 级。</p>
+      <h3>签到与串门</h3>
+      <p>每天签到领 {data?.reward??20} 金币。签到、偷菜和主动对决次数在北京时间零点刷新。</p>
+      <p>拜访不会触发对决。偷菜只争作物，每块地每天限试一次，失败或换种也不重置。每茬最多被偷成功一次。</p>
+      <h3>灵宠对决</h3>
+      <p>主动对决每天限 3 次，防守不占次数。双方至少各有 20 金币，各暂扣 5 金币，胜者获得 10 金币。</p>
+      <p>等级越高越有优势。6 秒内每点一次加油，胜率增加 1 个百分点，最多加 15 个百分点。</p>
+      <button onClick={()=>setManual(false)}>收起手册</button>
+    </section>}
     <section className="ff-sky">
 
       <Dog stage={pet?.stage} dog={pet?.dog??pick}/>
@@ -150,11 +176,7 @@ export default function Farm(){
         data?.login?<Link to="/">登录后领取 →</Link>:<button disabled={busy||!data} onClick={()=>run("adopt",{dog:pick})}>{data?"领取小狗和 100 金币":note?"请点击上方刷新":"正在进村…"}</button>}
       </div>
     </section>
-    {data&&!data.login&&!visit&&<section className="ff-card ff-select">
-      {me&&!changing?<div className="ff-row">
-        <b>{pups[pet.dog??0]}</b>
-        <button disabled={busy} onClick={()=>{select(pet.dog??0);change(true);}}>
-          {pet.level<6?"更换灵宠 · 变为 1 级":"更换灵宠 · 降 5 级"}</button></div>:<>
+    {data&&!data.login&&!visit&&(!me||changing)&&<section className="ff-card ff-select">
         <h3>{me?"更换灵宠":"开服领养 · 挑选你的小狗"}</h3>
         <div className="ff-picks">{pups.map((name,i)=><button key={name} aria-pressed={pick===i} onClick={()=>select(i)}>
           <Dog dog={i} stage={me?(pet.level<10?"幼年":pet.level<18?"青年":"成年"):"幼年"}/>{name}
@@ -163,19 +185,8 @@ export default function Farm(){
           <div className="ff-row"><button onClick={()=>change(false)}>取消</button>
           <button disabled={pick===pet.dog||busy} onClick={()=>run("switch",{dog:pick})}>确认更换</button></div></>:
           <p>已选{pups[pick]}，点击上方领取。五种灵宠的成长和对决规则相同。</p>}
-      </>}
     </section>}
     {me&&<>
-      {!visit&&data.reward&&<div className="ff-row ff-checkin">
-        <strong>每日补给</strong>
-        <button disabled={busy||me.day===me.signed} onClick={()=>run("checkin")}>
-          {me.day===me.signed?"今日已签到":"签到领 "+data.reward+" 金币"}</button>
-      </div>}
-      {!visit&&Object.keys(me.basket||{}).length>0&&<div className="ff-row ff-checkin">
-        <strong>🧺 菜篮 · {Object.entries(me.basket).map(([crop,item])=>crop+" × "+item.count).join("、")}</strong>
-        <button disabled={busy} onClick={()=>run("sell_basket")}>
-          全部卖出 +{Object.values(me.basket).reduce((sum,item)=>sum+item.value,0)} 金币</button>
-      </div>}
       {visit&&<section className="ff-card ff-duel">
         <div className="ff-row"><strong>主动对决 {me.used} / {data.limit}</strong>
           <button disabled={busy||me.used>=data.limit} onClick={()=>run("duel",{target:visit.id})}>主动对决</button></div>
@@ -203,6 +214,11 @@ export default function Farm(){
           </button>;
         })}</div>
       </div>
+      {!visit&&Object.keys(me.basket||{}).length>0&&<div className="ff-row ff-basket">
+        <strong>🧺 菜篮 · {Object.entries(me.basket).map(([crop,item])=>crop+" × "+item.count).join("、")}</strong>
+        <button disabled={busy} onClick={()=>run("sell_basket")}>
+          全部卖出 +{Object.values(me.basket).reduce((sum,item)=>sum+item.value,0)} 金币</button>
+      </div>}
       <section className="ff-card">
         <div className="ff-row"><h3>{visit?"邻居的菜地":"种子铺 · 已垦 "+opened+"/"+plots.length}</h3>
           <button onClick={()=>view(visit?.id)}>↻ 刷新</button></div>
@@ -210,7 +226,7 @@ export default function Farm(){
           <button key={name} disabled={busy} aria-pressed={armed&&seed===name} onClick={()=>{choose(name);arm(true);}}>{icon(name)} {name}<br/><small>{cost} 金 · {duration(time).replace("分0秒","分").replace("时0分","时")}</small></button>)}</div>}
         {armed&&!visit&&<button onClick={()=>arm(false)}>取消选种</button>}
         {visit?.npc&&<p>老爷爷每天喂边牧，轮流收菜补种。他只守自己的田，不去别人家偷菜。</p>}
-        <p>{visit?"每块地每天只能尝试一次，得手可拿走约 ¼ 收益。":"选种后点地播种，再点「浇水」开始生长。荒地含开垦费，已有作物需确认覆盖。"}</p>
+        {visit?<p>每块地每天只能尝试一次，得手可拿走约 ¼ 收益。</p>:armed&&<p>点地播种，再点「浇水」。覆盖已有作物前需要确认。</p>}
       </section>
       <section className="ff-card"><div className="ff-row"><h3>邻居农场</h3><small>主动对决 {me.used} / {data.limit}</small></div>
         {!data.neighbors.length&&<p>暂时没有邻居，等朋友领取灵宠后就能来串门了。</p>}
@@ -218,7 +234,6 @@ export default function Farm(){
           <span>{n.npc?"👴":"🐾"} {n.name} · Lv.{n.pet.level}</span><b>{n.available?"可以偷菜":"去看看"} ›</b></button>)}
       </section>
     </>}
-    {me&&!visit&&news.length>0&&<button className="ff-history" onClick={()=>{setClosed(false);setHistory(true);}}>📜 查看农场更新记录</button>}
     {showNews&&<div className="ff-shade">
       <section className="ff-card ff-events ff-news" role="dialog" aria-modal="true" aria-label="农场更新">
         <h2>🌾 {showHistory?"农场更新记录":"农场有新变化"}</h2>
@@ -231,11 +246,6 @@ export default function Farm(){
         </button>
       </section>
     </div>}
-    <details className="ff-card"><summary>农场手册</summary>
-      <p>新领养的小狗需要手动喂食一次才开始成长。任何等级都可以更换灵宠，换犬扣 5 级，最低保留 1 级。最高 100 级，持续正常喂养最快在首次喂食十周年满级。前期升级快，等级越高用时越长。5 级进入青年，13 级成年。每次喂食后 24 小时正常成长，随后减至 30%，满三天停止。离线也会成长。</p>
-      <p>成熟后点击地块收获，收成和偷到的菜都放入菜篮，手动卖出才获得金币。拜访不触发对决。签到每天领 20 金币。偷菜不限总次数，每座农场的每块地每天只可尝试一次，输赢均计入，换种不重置。签到、偷菜和主动对决均在北京时间零点刷新。只有主动对决每天限 3 次，防守不占次数。主动对决双方各需至少 20 金币，各暂扣 5 金币，胜者获得 10 金币。对决时有 6 秒加油，每点一次胜率增加 1 个百分点，最多加 15。等级越高越占优势，失败当天不能再偷该地。每茬最多被偷成功一次。偷菜输赢都不转移金币。</p>
-      {data?.crops&&Object.entries(data.crops).map(([name,[cost,value]])=><p key={name}>{icon(name)} {name} 种子 {cost} 金 · 售价 {value} 金</p>)}
-    </details>
     {!fight&&me?.outcome&&<div className="ff-shade"><section role="dialog" aria-modal="true" aria-label="对决结果" className="ff-card">
       <h2>{me.outcome.won?"🏆 对决获胜":"🐾 对决失败"}</h2>
       <p>{me.outcome.text}</p>
