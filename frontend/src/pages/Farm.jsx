@@ -156,7 +156,13 @@ export default function Farm(){
   const [interact,showPet]=useState(false);
   const [pick,select]=useState(0),[changing,change]=useState(false);
   const [manual,setManual]=useState(false);
-  const [data,setData]=useState(null), [note,notify]=useState(""), [busy,setBusy]=useState(false);
+  const [data,setData]=useState(null), [notice,notify]=useState(null), [busy,setBusy]=useState(false);
+  const note=notice?.text;
+  useEffect(()=>{
+    if(!notice||notice.error)return;
+    const timer=setTimeout(()=>notify(null),3000);
+    return ()=>clearTimeout(timer);
+  },[notice]);
   const [now,setNow]=useState(0),[seed,choose]=useState("萝卜");
   const [news,setNews]=useState([]);
   const [closed,setClosed]=useState(false);
@@ -179,24 +185,26 @@ export default function Farm(){
     const timer=setTimeout(()=>{
       if(!controller.signal.aborted){
         controller.abort();
-        notify("请求超时，请刷新查看最新状态");
+        notify({text:"请求超时，请刷新查看最新状态",error:true});
       }
     },12000);
     try{
       const res=await fetch("/api/farm",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({action:background?"view":action,...args}),signal:controller.signal});
       if(controller.signal.aborted)return;
-      if(res.status===401){notify("");setData({login:true});return;}
+      if(res.status===401){notify(null);setData({login:true});return;}
       const d=await res.json();
       if(controller.signal.aborted)return;
       if(!res.ok)throw Error(typeof d.detail==="string"?d.detail:"请刷新农场");
       offset.current=d.now-Date.now()/1000;
-      setNow(d.now);setData(d);notify(d.me?.outcome?"":d.message||"");
+      setNow(d.now);setData(d);
+      if(!background||d.message||d.me?.outcome)notify(d.message&&!d.me?.outcome?{text:d.message}:null);
+      else notify(old=>old?.error?null:old);
       if(!background)arm(false);
       if(action==="read_updates")setHistory(false);
       if(action==="switch")change(false);
       if(action==="visit"||action==="view"){showPet(false);setManual(false);change(false)}
-    }catch(e){if(!controller.signal.aborted)notify(e instanceof SyntaxError?"农场暂时不可用":e.message);}
+    }catch(e){if(!controller.signal.aborted)notify({text:e instanceof SyntaxError?"农场暂时不可用":e.message,error:true});}
     finally{
       clearTimeout(timer);
       if(refreshRequest.current===controller)refreshRequest.current=null;
@@ -249,7 +257,7 @@ export default function Farm(){
   return <main className="ff"><div className="ff-wrap">
     <header><BackButton /><strong>灵宠农场</strong>
       {me?<b>🪙 {me.coins}</b>:<span>🌾</span>}</header>
-    {note&&<div role="status" className="ff-note">{note} <button onClick={()=>view(visit?.id)}>刷新</button></div>}
+    {note&&<div role="status" className="ff-note">{note}{notice.error&&<button onClick={()=>view(visit?.id)}>刷新</button>}</div>}
     <div className="ff-tools">
       {me&&!visit&&data.reward>0&&<button disabled={busy||me.day===me.signed} onClick={()=>run("checkin")}>
         {me.day===me.signed?"已签到":"签到 +"+data.reward}<small>连签 {me.streak??0} 天</small></button>}
