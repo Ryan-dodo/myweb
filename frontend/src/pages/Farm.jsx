@@ -54,23 +54,20 @@ function Battle({fight,pet,offset,run,busy,note}){
   const finish=useCallback(()=>run("finish",{token:fight.token,target:fight.target,positions:positions.current}),
     [fight,run]);
   useEffect(()=>{
-    let frame,timer,x=50,last=0,count=0;
+    let frame,timer,count=0;
     const drops=fight.drops||[];
     const food=lane.current.querySelectorAll("i");
     function tick(){
       const t=6+Date.now()/1000+offset.current-fight.end;
       setSeconds(Math.max(0,Math.ceil(6-t)));
-      const step=Math.min(.05,Math.max(0,t-last))*118;
-      last=t;
-      x+=Math.max(-step,Math.min(step,target.current-x));
-      dog.current.style.left=x+"%";
+      const x=Math.round(target.current);
       drops.forEach((pos,i)=>{
         const left=1.55+i*.42-t;
         if(left>0){
-          food[i].style.top=(78-left*72)+"%";
+          food[i].style.top=(78-left*90)+"%";
         }else if(i===positions.current.length){
-          positions.current.push(Math.round(x));
-          const caught=Math.abs(pos-Math.round(x))<=9;
+          positions.current.push(x);
+          const caught=Math.abs(pos-x)<=9;
           if(caught)setHits(++count);
           food[i].className=caught?"caught":"miss";
           food[i].textContent=caught?"✦":"";
@@ -85,9 +82,13 @@ function Battle({fight,pet,offset,run,busy,note}){
     frame=requestAnimationFrame(tick);
     return ()=>{cancelAnimationFrame(frame);clearTimeout(timer)};
   },[fight,finish,offset]);
+  function place(x){
+    target.current=Math.max(9,Math.min(91,x));
+    dog.current.style.left=target.current+"%";
+  }
   function move(e){
     const box=lane.current.getBoundingClientRect();
-    target.current=Math.max(9,Math.min(91,(e.clientX-box.left)*100/box.width));
+    place((e.clientX-box.left)*100/box.width);
   }
   return <div className="ff-shade"><section className="ff-card ff-battle" role="dialog" aria-modal="true" aria-label="灵宠对决">
     <h2>{fight.id?"偷菜对决":"灵宠对决"}</h2>
@@ -96,7 +97,7 @@ function Battle({fight,pet,offset,run,busy,note}){
       onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);move(e)}}
       onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))move(e)}}
       onKeyDown={e=>{if(["ArrowLeft","ArrowRight"].includes(e.key)){
-        e.preventDefault();target.current=Math.max(9,Math.min(91,target.current+(e.key==="ArrowLeft"?-12:12)));
+        e.preventDefault();place(target.current+(e.key==="ArrowLeft"?-12:12));
       }}}>
       {(fight.drops||[]).map((pos,i)=><i key={i} style={{left:pos+"%"}}>{["🍗","🥩","🍖"][i%3]}</i>)}
       <div ref={dog} className="ff-catcher"><Dog {...pet}/></div>
@@ -115,6 +116,20 @@ const helpLabels={water_friend:"💧 浇水 +2 金",weed:"🌱 除草 +3 金",fe
 
 function Puppy({me,visit,now,run,busy}){
   const [name,edit]=useState(me.pet.nickname||"");
+  const [status,setStatus]=useState("");
+  useEffect(()=>{
+    if(status!=="saved")return;
+    const timer=setTimeout(()=>setStatus(""),3000);
+    return ()=>clearTimeout(timer);
+  },[status]);
+  async function rename(){
+    setStatus("saving");
+    const result=await run("rename",{nickname:name});
+    if(result?.me){
+      edit(result.me.pet.nickname);
+      setStatus("saved");
+    }else setStatus("failed");
+  }
   const pet=visit?.pet||me.pet;
   const daily=me.social;
   const title=pet.bond>=100?"一生挚友":pet.bond>=60?"形影不离":pet.bond>=20?"好伙伴":"初相识";
@@ -141,8 +156,10 @@ function Puppy({me,visit,now,run,busy}){
           onClick={()=>call(action)}>{helpLabels[action]}</button>)}</div>}
     </>:<>
       <div className="ff-row">
-        <input aria-label="小狗名字" value={name} onChange={e=>edit(e.target.value)} maxLength={10} placeholder="给小狗取个名字"/>
-        <button disabled={busy||!name.trim()||name.trim()===me.pet.nickname} onClick={()=>run("rename",{nickname:name})}>保存名字</button>
+        <input aria-label="小狗名字" value={name} disabled={status==="saving"} onChange={e=>{edit(e.target.value);setStatus("")}} maxLength={10} placeholder="给小狗取个名字"/>
+        <button disabled={busy||!name.trim()||name.trim()===me.pet.nickname} aria-live="polite" className={status==="saved"?"ff-saved":""} onClick={rename}>
+          {status==="saving"?"保存中…":status==="saved"?"✓ 已保存":status==="failed"?"重试保存":"保存名字"}
+        </button>
       </div>
       <button className="ff-trip" disabled={busy||daily.pats>=5} onClick={()=>run("pat")}>
         {daily.pats>=5?"今天摸够啦，明天再来":"🖐 摸摸脑袋 · "+daily.pats+"/5"}
@@ -204,6 +221,7 @@ export default function Farm(){
       if(action==="read_updates")setHistory(false);
       if(action==="switch")change(false);
       if(action==="visit"||action==="view"){showPet(false);setManual(false);change(false)}
+      return d;
     }catch(e){if(!controller.signal.aborted)notify({text:e instanceof SyntaxError?"农场暂时不可用":e.message,error:true});}
     finally{
       clearTimeout(timer);

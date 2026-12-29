@@ -355,7 +355,8 @@ class FarmTest(unittest.TestCase):
     def test_debt_and_catches(self,_):
         from farm import food_bonus
         self.assertEqual(food_bonus({"drops":[50]*11},[50]*11),15)
-        self.assertEqual(food_bonus({"drops":[9,91]},[9,91]),1)
+        self.assertEqual(food_bonus({"drops":[9,91]},[9,91]),3)
+        self.assertEqual(food_bonus({"drops":[9,91]},[9,81]),1)
         with self.db:
             for uid in (1,2):
                 f = load(self.db,uid)

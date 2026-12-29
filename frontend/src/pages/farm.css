@@ -129,3 +129,4 @@
 .ff-puppy .ff-trip{width:100%;background:#97482c;margin-top:8px}
 .ff-puppy button:disabled{color:#605d47;background:#e8e3cb}
 @media(prefers-reduced-motion:reduce){.ff-sky .ff-dog{animation:none}}
+.ff-puppy button.ff-saved:disabled{background:#d3edb7;color:#205532}

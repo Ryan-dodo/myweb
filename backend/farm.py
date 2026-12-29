@@ -324,13 +324,11 @@ def start_duel(db, uid, f, move, now):
 
 
 def food_bonus(battle, positions):
-    # One horizontal position per landing. Bound travel to 50% of the field
-    # per 420 ms. No client-provided score is trusted.
-    x, hits = 50, 0
+    # Direct dragging allows crossing the whole arena between landings.
+    hits = 0
     for target, pos in zip(battle.get("drops", []), positions):
         require(0 <= pos <= 100, "位置无效")
-        x = max(x-50, min(x+50, pos))
-        hits += abs(target-x) <= 9
+        hits += abs(target-pos) <= 9
     return min(15, hits*3//2)
 
 
