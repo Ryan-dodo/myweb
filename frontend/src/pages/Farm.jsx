@@ -64,7 +64,7 @@ function Battle({fight,pet,offset,run,busy,note}){
       drops.forEach((pos,i)=>{
         const left=1.55+i*.42-t;
         if(left>0){
-          food[i].style.top=(78-left*90)+"%";
+          food[i].style.top=(78-left*120)+"%";
         }else if(i===positions.current.length){
           positions.current.push(x);
           const caught=Math.abs(pos-x)<=9;
