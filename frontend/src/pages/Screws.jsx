@@ -135,6 +135,13 @@ function Machine({profile}) {
   const [start,setStart] = useState(() => newGame(profile.level));
   const [saved,setSaved]=useState(profile.level);
   const [error,setError]=useState("");
+  const streak=useRef(null);
+  const [combo,setCombo]=useState(null);
+  useEffect(()=>{
+    if(!combo)return;
+    const timer=setTimeout(()=>setCombo(null),1000);
+    return ()=>clearTimeout(timer);
+  },[combo]);
   const [cheer,praise]=useState(null);
   useEffect(()=>{
     if(!cheer)return;
@@ -167,6 +174,8 @@ function Machine({profile}) {
     const fresh = level===start.level ? start : newGame(level);
     setError("");
     praise(null);
+    streak.current=null;
+    setCombo(null);
     current.current = fresh;
     setStart(fresh);
     setTray(fresh);
@@ -181,6 +190,9 @@ function Machine({profile}) {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const next = take(board,bolt,frames,now,poses,!reduced);
     if (next === board) return;
+    const at=performance.now(), last=streak.current;
+    streak.current={at,count:last && at-last.at<=1000 ? last.count+1 : 1};
+    setCombo(streak.current.count>=2 ? streak.current : null);
     current.current = next;
     if(next.result==="won")void save(board.level);
     const full=frames.some(f=>f.boxes.some(b=>b?.count===3));
@@ -245,7 +257,9 @@ function Machine({profile}) {
         <button aria-label="重新开始" onClick={()=>!pending.current && setPanel("restart")}><ReloadOutlined /></button>
       </nav>
       <div className="bolt-status">
-        <b>第 {game.level} 关</b><span>{levelSpec(game.level).name}</span>
+        <b>第 {game.level} 关</b>{combo ? <strong key={combo.count} className="bolt-combo">
+          {combo.count>=10?"势不可挡":combo.count>=5?"手速惊人":"漂亮"} · {combo.count} 连击
+        </strong> : <span>{levelSpec(game.level).name}</span>}
         <progress value={game.removed.size} max={game.paint.length} />
         <span>剩余 {left} 颗</span>
       </div>
