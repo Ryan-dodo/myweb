@@ -110,12 +110,9 @@
 .ff-inactive .ff-neighbor{background:#efeddc;color:#394d38}
 .ff-gift{padding:12px 6px;background:#ffe6a0;color:#593715;text-align:center;font-size:14px;border-radius:12px;margin-bottom:10px}
 .ff .ff-friend{position:absolute;bottom:2%;left:2%;width:38%;padding:0;background:none}
-.ff-friend .ff-dog,.ff-guest .ff-dog{position:static;display:block;width:100%;max-height:154px}
+.ff-friend .ff-dog{position:static;display:block;width:100%;max-height:154px}
 .ff-friend .ff-dog{animation:puppy-hop .45s ease-out}
-.ff-friend span,.ff-guest span{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:700;padding:4px 10px;background:#fff7da;border:1px solid #76532d;color:#633a23;border-radius:16px;vertical-align:middle}
-.ff-guest{position:absolute;top:3%;right:4%;width:24%;text-align:center;pointer-events:none}
-.ff-guest .ff-dog{max-height:76px;animation:puppy-hop 1.7s infinite}
-.ff-guest span{padding:2px 5px;font-size:11px}
+.ff-friend span{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:700;padding:4px 10px;background:#fff7da;border:1px solid #76532d;color:#633a23;border-radius:16px;vertical-align:middle}
 @keyframes puppy-hop{0%,50%,100%{transform:translateY(0)}25%{transform:translateY(-8px) rotate(-6deg)}75%{transform:rotate(5deg)}}
 .ff .ff-puppy{margin:8px 0;padding:14px}
 .ff-puppy h3{overflow-wrap:anywhere;min-width:0;font-size:16px}
@@ -157,3 +154,20 @@
 .ff .ff-guide button[aria-pressed=false]{background:#e5ebd9}
 .ff-guide-body{overflow:auto;max-height:calc(90vh - 144px);max-height:calc(90dvh - 144px);overscroll-behavior:contain}
 .ff-guide-body h3{font-size:16px}
+
+.ff-play{position:relative;display:flex;align-items:end;padding-top:26px}
+.ff-play .ff-dog{width:50%;animation:ff-pounce 1.8s infinite}
+.ff-play .ff-dog:last-child{animation-delay:-.9s}
+.ff-play i{position:absolute;left:50%;bottom:80%;width:16px;height:16px;border-radius:50%;background:linear-gradient(45deg,#f25c37 40%,#fff7c3 40% 60%,#f25c37 60%);box-shadow:0 1px 3px #633a23;animation:ff-fetch 1.8s infinite}
+@keyframes ff-pounce{0%,100%{transform:translateY(-16%) rotate(7deg)}30%,70%{transform:none}50%{transform:rotate(-6deg)}}
+@keyframes ff-fetch{0%,100%{transform:translate(-190%,20%)}25%,75%{transform:translate(-50%,-90%)}50%{transform:translate(90%,20%)}}
+@media(prefers-reduced-motion:reduce){.ff-play i,.ff-play .ff-dog{animation:none}}
+.ff-clean{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:12px;border:none;background:transparent;overscroll-behavior:contain}
+.ff-clean[open]{display:flex;flex-direction:column;align-items:center}
+.ff-clean::backdrop{background:#10282080}
+.ff-clean .ff-card{width:min(100%,420px);margin:0;padding:12px;overflow-wrap:anywhere}
+.ff-clean p{margin:4px 0}
+.ff-clean a{float:right;font-size:13px;text-decoration:underline}
+.ff-litter{display:grid;flex:1;width:min(100%,680px);grid-template:repeat(3,1fr)/repeat(3,1fr);place-items:center;gap:4px}
+.ff .ff-litter button{width:58px;height:58px;padding:0;font-size:32px;background:#fff4cf;border:2px dashed #9e5729;border-radius:50%;box-shadow:0 4px 12px #1a271d88;transform:rotate(-12deg)}
+.ff .ff-litter button:active{transform:scale(.8)}

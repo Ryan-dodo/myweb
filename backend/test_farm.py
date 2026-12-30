@@ -155,6 +155,23 @@ class FarmTest(unittest.TestCase):
         self.assertEqual(self.act(4,"feed")["me"]["pet"]["level"],1)
         self.assertEqual(self.act(1,"view")["me"]["coins"],100)
 
+    def test_cleanup(self):
+        self.act(1,"visit",target=2)
+        self.assertNotIn("trash",load(self.db,2))
+        self.act(1,"playdate",target=2)
+        host = self.act(2,"view")["me"]
+        trash = host["trash"]
+        self.assertIn(len(trash), range(3,7))
+        self.assertEqual(len(set(t["cell"] for t in trash)),len(trash))
+        self.assertIn("弄乱",host["events"][0]["text"])
+        self.assertEqual(self.act(2,"open")["me"]["coins"],host["coins"])
+        self.act(2,"clean",token=trash[0]["id"])
+        self.now += DAY
+        self.assertEqual(self.act(2,"view")["me"]["trash"],trash[1:])
+        for item in trash:
+            self.act(2,"clean",token=item["id"])
+        self.assertEqual(self.act(2,"open")["me"]["coins"],host["coins"]-10)
+
     def test_playdate_and_bond(self):
         with self.assertRaises(HTTPException):
             self.act(1,"rename",nickname="   ")

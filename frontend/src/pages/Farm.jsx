@@ -74,6 +74,38 @@ function GuideButtons({panel,select}){
     <button key={key} aria-pressed={panel===key} onClick={()=>select(key)}>{label}</button>)}</div>;
 }
 
+function Cleanup({me,run,error}){
+  const ref=useRef(null);
+  const queue=useRef(Promise.resolve());
+  const [pending,setPending]=useState([]);
+  useEffect(()=>{
+    const dialog=ref.current;
+    dialog.showModal();
+    return ()=>dialog.close();
+  },[]);
+  function pick(id){
+    setPending(old=>[...old,id]);
+    queue.current=queue.current.then(async()=>{
+      await run("clean",{token:id});
+      setPending(old=>old.filter(key=>key!==id));
+    });
+  }
+  const visible=me.trash.filter(t=>!pending.includes(t.id));
+  return <dialog className="ff-clean" ref={ref} aria-label="清理农场" onCancel={e=>e.preventDefault()}>
+    <div className="ff-card" aria-live="polite">
+      <strong>🐾 {me.mess_by} 的小狗来串门啦！</strong>
+      <p>小狗们玩乱了农场，点完所有垃圾才能继续。</p>
+      <b>{error|| (visible.length?"还剩 "+visible.length+" 件":"正在收拾…")}</b>
+      <Link to="/guide">返回导航</Link>
+    </div>
+    <div className="ff-litter">{visible.map(t=>
+      <button key={t.id} aria-label={"清理垃圾 "+(t.cell+1)} onClick={()=>pick(t.id)}
+        style={{gridArea:Math.floor(t.cell/3)+1+" / "+(t.cell%3+1)}}>
+        {["🥫","🧃","🗞️","🧻","🥤"][t.kind]}
+      </button>)}</div>
+  </dialog>;
+}
+
 function Boards({boards,tab}){
   return <div className="ff-boards">
     <p>{boards.date} · 每日首次进入时更新前 20 名，同分并列。</p>
@@ -258,6 +290,7 @@ export default function Farm(){
       setNow(d.now);setData(d);
       if(!background||d.message||d.me?.outcome)notify(d.message&&!d.me?.outcome?{text:d.message}:null);
       else notify(old=>old?.error?null:old);
+      if(d.me?.trash?.length)setPanel(null);
       if(!background)arm(false);
       if(action==="read_updates")setHistory(false);
       if(action==="switch")change(false);
@@ -297,7 +330,10 @@ export default function Farm(){
   const unread=me ? Math.max(0,news.length-(me.farm_seen??news.length-1)) : 0;
   const showNews=!closed&&me&&!visit&&!fight&&!me.outcome&&!events.length&&news.length>0&&(showHistory||unread>0);
   const pet=visit?.pet||me?.pet;
-  const guest=(visit||me)?.guest;
+  const guest=visit&&me.away_to===visit.id&&me.away_until>now
+    ?{...me.pet,until:me.away_until,name:me.pet.nickname||"我的小狗"}:(visit||me)?.guest;
+  const playing=guest?.until>now;
+  const cleaning=!!me?.trash?.length&&!fight&&!me.outcome;
   const petMenu=!!(pet&&me?.social&&(!visit||visit.help));
   const view=(target=0)=>run("view",{target});
   const neighbors=data?.neighbors||[];
@@ -325,7 +361,7 @@ export default function Farm(){
     </div>
     {data?.boards?<GuideButtons panel={panel} select={setPanel}/>:
       <div className="ff-guides"><button onClick={()=>setPanel("rules")}>农场规则</button></div>}
-    {panel&&(panel==="rules"||data?.boards)&&<FarmInfo panel={panel} select={setPanel} boards={data?.boards}>
+    {!cleaning&&panel&&(panel==="rules"||data?.boards)&&<FarmInfo panel={panel} select={setPanel} boards={data?.boards}>
       <section className="ff-manual">
       <h3>种植与卖菜</h3>
       <p>开垦土地，选种后点地播种，再浇水。普通土地每茬随机产出 12～20 个，高级土地按播种时的倍率增产，成熟后点地收获。收获和偷来的菜都进菜篮，手动卖出才有金币。</p>
@@ -338,7 +374,7 @@ export default function Farm(){
       <p>5 级进入青年，13 级成年。从 1 级起最快十年升到 100 级。随时可更换灵宠，降 5 级，最低保留 1 级。</p>
       <h3>灵宠互动</h3>
       <p>点击小狗取名或摸摸脑袋，每天可抚摸 5 次。抚摸、喂食、帮忙各加 2 点亲密度，串门双方各加 3 点，上限 100。连续 72 小时未喂食扣 3 点，此后每满 24 小时再扣 3 点，最低为 0。不同性格有专属双倍互动。亲密度达到 20、60、100 时解锁新称号。</p>
-      <p>去邻居家点小狗即可串门或互助。串门持续 3 小时，可以一起玩或挖到金币，不影响防守。串门和互助每天各 5 次，每家各一次。</p>
+      <p>去邻居家点小狗即可串门或互助。串门会在对方农场留下 3～6 件垃圾，最多累积 9 件，主人点完才能继续游戏。串门持续 3 小时，可以一起玩或挖到金币，不影响防守。串门和互助每天各 5 次，每家各一次。</p>
       <p>浇水和除草自动选择第一块适合的地，除草缩短剩余时间 20%，萝卜无需除草。可以花 10 金币喂饥饿的小狗，首次喂食留给主人。洗澡增加对方亲密度，看家让对方一小时内防守胜率提升 3 个百分点。</p>
       <h3>签到与串门</h3>
       <p>首日签到领 20 金币，连续每天多领 2 金币，第 7 天起每天 32 金币。漏签后从头计算。签到、偷菜和主动对决次数在北京时间零点刷新。</p>
@@ -353,10 +389,11 @@ export default function Farm(){
       {petMenu?<button className="ff-friend" aria-expanded={interact} onClick={()=>{
         change(false);showPet(!interact);
       }}>
-        <Dog key={me.social.pats} stage={pet.stage} dog={pet.dog}/>
+        {playing?<div className="ff-play" aria-label={guest.name+"和灵宠一起玩球"}>
+          <Dog stage={pet.stage} dog={pet.dog}/><i aria-hidden="true"/><Dog stage={guest.stage} dog={guest.dog}/>
+        </div>:<Dog key={me.social.pats} stage={pet.stage} dog={pet.dog}/>}
         <span>{interact?"收起互动":visit?"串门与互助":"摸摸我"} {pet.bond>0?"♥ "+pet.bond:""}</span>
       </button>:<Dog stage={data?.gift?"青年":pet?.stage} dog={pet?.dog??pick}/>}
-      {guest?.until>now&&<div className="ff-guest"><Dog stage={guest.stage} dog={guest.dog}/><span>{guest.name}来啦</span></div>}
       <div className="ff-info">
         <small>{visit?visit.name+" 的农场":me?pet.nickname||pups[pet.dog??0]:"欢迎来到风铃谷"}</small>
         <h2>{pet?pet.stage+" · Lv."+pet.level:"领养第一只灵宠"}</h2>
@@ -483,6 +520,7 @@ export default function Farm(){
       </article>)}</div>
       <button disabled={busy} onClick={()=>run("read",{seen:events[0].id,target:visit?.id})}>我知道了</button>
     </section></div>}
+    {cleaning&&!events.length&&!showNews&&<Cleanup me={me} run={run} error={notice?.error?note:null}/>}
     {fight&&<Battle key={fight.token} fight={fight} pet={me.pet} offset={offset} run={run} busy={busy} note={note}/>}
   </div></main>;
 }

@@ -327,6 +327,14 @@ def socialize(db, uid, f, move, now):
         bond(other,"串门",3)
         action = "派"+other["guest"]["name"]+"来串门，两只小狗"+event
         msg = f"两只小狗{event}！亲密度 +{gain}"
+        if target != NPC:
+            trash = other.setdefault("trash", [])
+            other["mess_by"] = visitor(db, uid)
+            free = [i for i in range(9) if all(t["cell"] != i for t in trash)]
+            for cell in secrets.SystemRandom().sample(free, min(len(free), secrets.choice(range(3, 7)))):
+                trash.append(dict(id=secrets.token_hex(8), cell=cell,
+                                  kind=secrets.choice(range(5))))
+            action += "，玩闹时弄乱了农场，请点击垃圾清理干净"
     else:
         require(len(daily["helped"])<5 and target not in daily["helped"], "今天已帮过这家或互助次数已用完")
         require(a in help_options(other,now), "暂时不需要这项帮助")
@@ -505,6 +513,9 @@ def play(db, uid, move, now):
     if a == "finish" and not f["battle"]:
         a = "view"
     require(not f["battle"] or a in ("view", "finish"), "请先完成对决")
+    if f.get("trash") and a not in ("view","clean","read","read_updates","finish","dismiss"):
+        # A visit may arrive between polls. Return the cleanup screen without charging.
+        a = "view"
     if "trait" not in f:
         f["trait"] = secrets.choice(tuple(TRAITS))
     daily_social(f,day)
@@ -515,7 +526,13 @@ def play(db, uid, move, now):
     signed = f.get("signed", -2)
     f["streak"] = f.get("streak",1) if signed in (day-1,day) else 0
     reward = CHECKIN + 2*min(6, max(0,f["streak"]-int(signed==day)))
-    if a == "checkin":
+    if a == "clean":
+        trash = f.get("trash", [])
+        f["trash"] = [item for item in trash if item["id"] != move.token]
+        if trash and not f["trash"]:
+            f.pop("mess_by", None)
+            msg = "农场打扫干净啦！"
+    elif a == "checkin":
         require(f.get("signed") != day, "今天已经签到了")
         f["signed"] = day
         f["streak"] += 1
@@ -626,7 +643,7 @@ def play(db, uid, move, now):
     elif a == "read":
         f["events"] = [e for e in f.get("events", []) if e["id"] > move.seen]
     else:
-        require(a in ("view", "adopt", "switch", "open", "checkin", "dismiss"), "未知操作")
+        require(a in ("view", "adopt", "switch", "open", "checkin", "dismiss", "clean"), "未知操作")
     ranked = []
     highest = 0
     visit = None
