@@ -65,7 +65,7 @@ test("pin stays fixed, occlusion follows the swing and release keeps momentum", 
 });
 
 test("deep layers stay unavailable until four and nine plates fall", () => {
-  let game = newGame();
+  let game = newGame(13);
   assert.equal(game.bolts.length,66);
   for (let n=0;n<=9;n++) {
     const visible = game.plates.filter(p=>p.reveal<=game.fallen.size);
@@ -97,7 +97,7 @@ test("a falling hub rebounds only against its own layer and clears the board",()
 });
 
 test("two hinged pieces exchange motion without displacing either pin",()=>{
-  const {plates}=newGame();
+  const {plates}=newGame(13);
   const hub=plates[21], rail=plates[19];
   const motions=[];
   motions[21]=pendulum(hub,hub.bolts[2],0);
@@ -112,5 +112,19 @@ test("two hinged pieces exchange motion without displacing either pin",()=>{
       assert(Math.abs(x-dx*Math.cos(angle)+dy*Math.sin(angle)-pivot.x)<1e-6);
       assert(Math.abs(y-dx*Math.sin(angle)-dy*Math.cos(angle)-pivot.y)<1e-6);
     }
+  }
+});
+
+test("levels vary the top assembly and gradually grow within a bounded board",()=>{
+  let previous;
+  for(let level=1;level<=42;level++){
+    const g=newGame(level);
+    const top=g.plates.filter(p=>p.layer===10).map(p=>[p.w,p.h,p.sides]);
+    assert.notDeepEqual(top,previous);
+    previous=top;
+    assert.equal(g.bolts.length,3*g.plates.length);
+    if(level<=25)assert.equal(g.plates.length,9+level);
+    assert(g.plates.length<=38);
+    assert(g.bolts.every(b=>b.x>=12&&b.y>=12&&b.x<=348&&b.y<=348));
   }
 });

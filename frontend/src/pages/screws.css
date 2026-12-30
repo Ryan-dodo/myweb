@@ -116,3 +116,13 @@
 .bolt-loading{margin:auto}
 .bolt-loading button{width:auto;padding:0 12px;font-size:15px;margin:4px}
 @media(prefers-reduced-motion:reduce){.bolt-cheer{animation:none;transform:translateX(-50%)}}
+
+.bolt-machine nav .bolt-select{width:56px;font-size:15px;color:#84f2dc}
+.bolt-overlay .bolt-levels{width:min(94vw,430px);max-height:92vh;overflow:auto;padding:20px 12px}
+.bolt-levels p{font-size:13px;margin:6px 0 16px}
+.bolt-levels :is(footer,.bolt-grid){display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.bolt-levels footer{margin-top:14px}
+.bolt-levels :is(footer,.bolt-grid) button{width:100%;margin:0;font-size:13px;background:#24415c;color:#aff6e8}
+.bolt-levels .bolt-grid button{height:64px;padding:7px 0}
+.bolt-levels .bolt-grid button[aria-current]{background:#74edd2;color:#10283b}
+.bolt-levels button:disabled{opacity:.55;cursor:default;background:#112338;color:#d6e2ed}

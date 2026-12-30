@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 import { covers, poseAt } from "./platePhysics";
 import { paintPlate } from "./plateTexture";
 import { QuestionCircleOutlined, ReloadOutlined } from "@ant-design/icons";
-import { capacity, colors, newGame, positions, take } from "./screwGame";
+import { capacity, colors, levelSpec, newGame, positions, take } from "./screwGame";
 import "./screws.css";
 
 const tones = ["#ff5366","#4296ff","#ffcc31","#36df9a","#b482ff","#ff8732"];
@@ -100,6 +100,34 @@ export default function Screws(){
   return <Machine profile={profile}/>;
 }
 
+function Levels({saved,game,close,choose}) {
+  const [page,show]=useState(Math.floor((game.level-1)/12));
+  const last=Math.floor((saved-1)/12);
+  return <section className="bolt-levels" role="dialog" aria-modal="true" aria-label="选择关卡">
+    <h2>选择关卡</h2>
+    <p>已通过 {saved-1} 关 · 当前解锁至第 {saved} 关</p>
+    <div className="bolt-grid">
+      {Array.from({length:12},(_,i)=>{
+        const n=page*12+i+1, spec=levelSpec(n);
+        return <button key={n} disabled={n>saved} aria-current={n===game.level?"step":undefined}
+          onClick={()=>{
+            if(n===game.level&&!game.result)return close();
+            if(!game.result&&game.removed.size&&!window.confirm("切换关卡会重置本局，已解锁的进度会保留。继续吗？"))return;
+            choose(n);
+          }}>
+          <b>{n} · {spec.name}</b>
+          <small>{n>saved?"未解锁":(n===saved?"挑战":"✓")+" · "+spec.count*3+" 颗"}</small>
+        </button>;
+      })}
+    </div>
+    <footer>
+      <button disabled={!page} onClick={()=>show(page-1)}>上一页</button>
+      <button onClick={close}>返回</button>
+      <button disabled={page>=last} onClick={()=>show(page+1)}>下一页</button>
+    </footer>
+  </section>;
+}
+
 function Machine({profile}) {
   const [start,setStart] = useState(() => newGame(profile.level));
   const [saved,setSaved]=useState(profile.level);
@@ -112,12 +140,13 @@ function Machine({profile}) {
   },[cheer]);
   const save=useCallback(async level=>{
     setError("");
+    if(level<saved)return;
     if(!profile.uid){setSaved(level+1);return}
     try{
       const data=await checkpoint({uid:profile.uid,level});
       setSaved(data.level);
     }catch(e){setError(e.message==="请登录原账号后重试"?e.message:"关卡未保存，请重试")}
-  },[profile.uid]);
+  },[profile.uid,saved]);
   const [game,setGame] = useState(start);
   const [panel,setPanel] = useState("");
   // Reserve slots synchronously. Only the tray presentation waits for arrivals.
@@ -129,9 +158,11 @@ function Machine({profile}) {
   const left = game.paint.length-game.removed.size;
   const danger = game.idle.length === capacity-1;
 
-  function reset(next) {
+  function reset(level) {
     if (pending.current) return;
-    const fresh = next ? newGame(saved) : start;
+    if(level>saved||level<1)return;
+    const fresh = level===start.level ? start : newGame(level);
+    setError("");
     praise(null);
     current.current = fresh;
     setStart(fresh);
@@ -203,11 +234,12 @@ function Machine({profile}) {
       <nav>
         <BackButton />
         <h1>拆螺丝</h1>
+        <button className="bolt-select" onClick={()=>!pending.current&&setPanel("levels")}>选关</button>
         <button aria-label="玩法说明" onClick={()=>!pending.current && setPanel("help")}><QuestionCircleOutlined /></button>
         <button aria-label="重新开始" onClick={()=>!pending.current && setPanel("restart")}><ReloadOutlined /></button>
       </nav>
       <div className="bolt-status">
-        <b>第 {game.level} 关</b>
+        <b>第 {game.level} 关</b><span>{levelSpec(game.level).name}</span>
         <progress value={game.removed.size} max={game.paint.length} />
         <span>剩余 {left} 颗</span>
       </div>
@@ -226,10 +258,11 @@ function Machine({profile}) {
     </section>
     {cheer&&<div role="status" className="bolt-cheer" key={cheer.id}>★ {cheer.text}</div>}
     {panel && <div className="bolt-overlay">
-      {game.result==="won"?<ScrewArt level={game.level}
+      {panel==="levels"?<Levels game={game} saved={saved} choose={reset}
+        close={()=>setPanel(game.result?"result":"")}/>:game.result==="won"?<ScrewArt level={game.level}
         notice={!profile.uid?"游客模式 · 登录后可保存关卡":error||(saved>game.level?"已保存至第 "+saved+" 关":"正在保存关卡…")}
         retry={error?()=>save(game.level):null}
-        next={saved>game.level?()=>reset(true):null}/>:
+        next={saved>game.level?()=>reset(game.level+1):null}/>:
       <section className={game.result==="lost"?"bolt-lost":undefined} role="dialog" aria-modal="true" aria-labelledby="bolt-title">
         {game.result==="lost" && <>
           <DizzyBolt />
@@ -237,9 +270,10 @@ function Machine({profile}) {
         </>}
         <h2 id="bolt-title">{game.result?"闲置区已满":panel==="help"?"玩法说明":"重新开始？"}</h2>
         <p>{game.result?"挤不下啦，我的螺丝都晕了！":
-          panel==="help"?"点击没有被遮挡的螺丝，拆掉 4 块和 9 块时会出现新零件。只剩一颗时部件会绕它摆动，撞到同层零件会弹开，拆空后会掉落。同色螺丝装满 3 颗后换盒。没有对应盒子的螺丝会暂存，匹配新盒时自动转入。闲置区放满 5 颗就会失败。通关后可长按发射螺丝拼画。登录账号自动保存关卡，游客进度仅限本次游玩。":"本关将恢复到初始布局。"}</p>
+          panel==="help"?"点击没有被遮挡的螺丝，随着零件掉落，深层零件会逐批出现。通过当前关解锁下一关，可随时选关重玩。只剩一颗时部件会绕它摆动，撞到同层零件会弹开，拆空后会掉落。同色螺丝装满 3 颗后换盒。没有对应盒子的螺丝会暂存，匹配新盒时自动转入。闲置区放满 5 颗就会失败。通关后可长按发射螺丝拼画。登录账号自动保存关卡，游客进度仅限本次游玩。":"本关将恢复到初始布局。"}</p>
+        {game.result && <button onClick={()=>setPanel("levels")}>选关</button>}
         {!game.result && <button onClick={()=>setPanel("")}>继续游戏</button>}
-        {(game.result || panel==="restart") && <button onClick={()=>reset(false)}>重新挑战</button>}
+        {(game.result || panel==="restart") && <button onClick={()=>reset(game.level)}>重新挑战</button>}
       </section>}
     </div>}
   </main>;
