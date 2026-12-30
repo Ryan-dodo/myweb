@@ -126,3 +126,8 @@
 .bolt-levels .bolt-grid button{height:64px;padding:7px 0}
 .bolt-levels .bolt-grid button[aria-current]{background:#74edd2;color:#10283b}
 .bolt-levels button:disabled{opacity:.55;cursor:default;background:#112338;color:#d6e2ed}
+@media(max-width:380px){
+  .bolt-machine nav{gap:4px}
+  .bolt-machine nav button{width:36px}
+  .bolt-machine h1{font-size:18px;letter-spacing:0}
+}

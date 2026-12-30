@@ -180,3 +180,5 @@
 .ff .ff-magic button{padding:8px 10px;background:#724222;color:#fff9de}
 .ff .ff-magic button[aria-pressed=true]{background:#236744}
 .ff .ff-magic button:disabled{background:#dfc89e;color:#563c20}
+.ff header strong{flex:1;text-align:center}
+.ff header button[role=switch]{display:grid;place-items:center;padding:8px;background:#ffffff18}

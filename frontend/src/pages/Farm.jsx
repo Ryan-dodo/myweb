@@ -1,3 +1,5 @@
+import {useGameAudio} from "./useGameAudio";
+import GameSound from "./GameSound";
 import BackButton from "../components/BackButton";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
@@ -117,7 +119,7 @@ function Boards({boards,tab}){
   </div>;
 }
 
-function Battle({fight,pet,offset,run,busy,note}){
+function Battle({play,fight,pet,offset,run,busy,note}){
   const lane=useRef(null), dog=useRef(null), target=useRef(50);
   const positions=useRef([]);
   const [hits,setHits]=useState(0);
@@ -141,7 +143,7 @@ function Battle({fight,pet,offset,run,busy,note}){
         }else if(i===positions.current.length){
           positions.current.push(x);
           const caught=Math.abs(pos-x)<=9;
-          if(caught)setHits(++count);
+          if(caught){setHits(++count);play("harvest");}
           food[i].className=caught?"caught":"miss";
           food[i].textContent=caught?"✦":"";
         }
@@ -154,7 +156,7 @@ function Battle({fight,pet,offset,run,busy,note}){
     }
     frame=requestAnimationFrame(tick);
     return ()=>{cancelAnimationFrame(frame);clearTimeout(timer)};
-  },[fight,finish,offset]);
+  },[fight,finish,offset,play]);
   function place(x){
     target.current=Math.max(9,Math.min(91,x));
     dog.current.style.left=target.current+"%";
@@ -243,6 +245,7 @@ function Puppy({me,visit,now,run,busy}){
 }
 
 export default function Farm(){
+  const audio=useGameAudio("farm"), {play}=audio;
   const [interact,showPet]=useState(false);
   const [pick,select]=useState(0),[changing,change]=useState(false);
   const [panel,setPanel]=useState(null);
@@ -289,6 +292,8 @@ export default function Farm(){
       if(!res.ok)throw Error(typeof d.detail==="string"?d.detail:"请刷新农场");
       offset.current=d.now-Date.now()/1000;
       setNow(d.now);setData(d);
+      if(action==="finish"&&d.me?.outcome)play(d.me.outcome.won?"won":"lost");
+      else if(!background&&(!d.me?.trash?.length||action==="clean"))play(action);
       if(!background||d.message||d.me?.outcome)notify(d.message&&!d.me?.outcome?{text:d.message}:null);
       else notify(old=>old?.error?null:old);
       if(d.me?.trash?.length)setPanel(null);
@@ -307,7 +312,7 @@ export default function Farm(){
       if(refreshRequest.current===controller)refreshRequest.current=null;
       if(!background){setBusy(false);lock.current=false;}
     }
-  },[]);
+  },[play]);
   useEffect(()=>{
     const first=setTimeout(()=>run("view",{entering:true}),0);
     const timer=setInterval(()=>setNow(Date.now()/1000+offset.current),250);
@@ -358,8 +363,8 @@ export default function Farm(){
   const opened=plots.filter(p=>p!==null).length;
   const magic=data?.magic, today=magic?.today, special=magic?.seeds[today];
   const icon=name=>data.crops[name]?.[3]||magic?.seeds[name]?.[3]||"🌿";
-  return <main className="ff"><div className="ff-wrap">
-    <header><BackButton /><strong>灵宠农场</strong>
+  return <main className="ff" {...audio.events}><div className="ff-wrap">
+    <header><BackButton /><strong>灵宠农场</strong><GameSound audio={audio}/>
       {me?<b>🪙 {me.coins}</b>:<span>🌾</span>}</header>
     {note&&<div role="status" className="ff-note">{note}{notice.error&&<button onClick={()=>view(visit?.id)}>刷新</button>}</div>}
     <div className="ff-tools">
@@ -495,13 +500,13 @@ export default function Farm(){
         <div className="ff-row"><h3>{visit?"邻居的菜地":"种子铺 · 已垦 "+opened+"/"+plots.length}</h3>
           <button onClick={()=>view(visit?.id)}>↻ 刷新</button></div>
         {!visit&&<div className="ff-shop">{Object.entries(data.crops).map(([name,[cost,,time]])=>
-          <button key={name} disabled={busy} aria-pressed={armed&&seed===name} onClick={()=>{selectedMagic.current=null;choose(name);arm(true);}}>{icon(name)} {name}<br/><small>{cost} 金 · {time/3600}时</small></button>)}</div>}
+          <button key={name} disabled={busy} aria-pressed={armed&&seed===name} onClick={()=>{selectedMagic.current=null;play("tap");choose(name);arm(true);}}>{icon(name)} {name}<br/><small>{cost} 金 · {time/3600}时</small></button>)}</div>}
         {!visit&&special&&<div className="ff-magic">
           <div className="ff-row"><strong>✨ 今日魔法种子</strong><small>{duration(magic.reset-now)} 后换新</small></div>
           <div className="ff-row">
             <div><b>{icon(today)} {today}</b><small>{special[2]/3600} 小时成熟 · 每个卖 {special[1]} 金</small></div>
             <button disabled={busy||magic.used||now>=magic.reset} aria-pressed={armed&&seed===today}
-              onClick={()=>{selectedMagic.current=today;choose(today);arm(true);}}>{magic.used?"今日已种":armed&&seed===today?"已选中":special[0]+" 金选种"}</button>
+              onClick={()=>{selectedMagic.current=today;play("tap");choose(today);arm(true);}}>{magic.used?"今日已种":armed&&seed===today?"已选中":special[0]+" 金选种"}</button>
           </div>
           <p>{magic.effects[today]}</p>
           <small>每日限种 1 次 · 北京时间零点刷新</small>
@@ -546,6 +551,6 @@ export default function Farm(){
       <button disabled={busy} onClick={()=>run("read",{seen:events[0].id,target:visit?.id})}>我知道了</button>
     </section></div>}
     {cleaning&&!events.length&&!showNews&&<Cleanup me={me} run={run} error={notice?.error?note:null}/>}
-    {fight&&<Battle key={fight.token} fight={fight} pet={me.pet} offset={offset} run={run} busy={busy} note={note}/>}
+    {fight&&<Battle play={play} key={fight.token} fight={fight} pet={me.pet} offset={offset} run={run} busy={busy} note={note}/>}
   </div></main>;
 }

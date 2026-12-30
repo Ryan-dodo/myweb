@@ -1,3 +1,5 @@
+import {useGameAudio} from "./useGameAudio";
+import GameSound from "./GameSound";
 import ScrewArt from "./ScrewArt";
 import BackButton from "../components/BackButton";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -129,6 +131,7 @@ function Levels({saved,game,close,choose}) {
 }
 
 function Machine({profile}) {
+  const audio=useGameAudio("screws"), {play}=audio;
   const [start,setStart] = useState(() => newGame(profile.level));
   const [saved,setSaved]=useState(profile.level);
   const [error,setError]=useState("");
@@ -180,7 +183,9 @@ function Machine({profile}) {
     if (next === board) return;
     current.current = next;
     if(next.result==="won")void save(board.level);
-    const rescued=board.idle.length===capacity-1&&frames.some(f=>f.boxes.some(b=>b?.count===3));
+    const full=frames.some(f=>f.boxes.some(b=>b?.count===3));
+    play(next.result || (full?"box":next.fallen.size>board.fallen.size?"fall":"twist"));
+    const rescued=board.idle.length===capacity-1&&full;
     const cleared=board.idle.length>0&&!next.idle.length;
     if(rescued||cleared)praise({id:next.removed.size,text:rescued&&cleared?"极限翻盘，闲置区全清！":
       rescued?"只差一格就满了，漂亮救场！":"闲置区清空，干得漂亮！"});
@@ -227,13 +232,14 @@ function Machine({profile}) {
         if (screen.current) setPanel("result");
       }
     }).finally(()=>{ pending.current--; });
-  },[save]);
+  },[save,play]);
 
-  return <main className="bolt-page" ref={screen}>
+  return <main className="bolt-page" ref={screen} {...audio.events}>
     <section className="bolt-machine">
       <nav>
         <BackButton />
         <h1>拆螺丝</h1>
+        <GameSound audio={audio}/>
         <button className="bolt-select" onClick={()=>!pending.current&&setPanel("levels")}>选关</button>
         <button aria-label="玩法说明" onClick={()=>!pending.current && setPanel("help")}><QuestionCircleOutlined /></button>
         <button aria-label="重新开始" onClick={()=>!pending.current && setPanel("restart")}><ReloadOutlined /></button>
@@ -259,7 +265,7 @@ function Machine({profile}) {
     {cheer&&<div role="status" className="bolt-cheer" key={cheer.id}>★ {cheer.text}</div>}
     {panel && <div className="bolt-overlay">
       {panel==="levels"?<Levels game={game} saved={saved} choose={reset}
-        close={()=>setPanel(game.result?"result":"")}/>:game.result==="won"?<ScrewArt level={game.level}
+        close={()=>setPanel(game.result?"result":"")}/>:game.result==="won"?<ScrewArt play={play} level={game.level}
         notice={!profile.uid?"游客模式 · 登录后可保存关卡":error||(saved>game.level?"已保存至第 "+saved+" 关":"正在保存关卡…")}
         retry={error?()=>save(game.level):null}
         next={saved>game.level?()=>reset(game.level+1):null}/>:

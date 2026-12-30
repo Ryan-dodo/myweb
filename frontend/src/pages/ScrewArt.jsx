@@ -66,11 +66,15 @@ const pictures=designs.map(([name,rows])=>({
   })).filter(dot=>dot.color)).reverse()
 }));
 
-export default function ScrewArt({level,next,notice,retry}){
+export default function ScrewArt({play,level,next,notice,retry}){
   const {name,dots}=pictures[(level-1)%pictures.length];
   const [count,setCount]=useState(0);
   const [held,hold]=useState(false);
   const done=count===dots.length;
+  useEffect(()=>{
+    if(done)play("won");
+    else if(count%2===1)play("fire");
+  },[count,done,play]);
   useEffect(()=>{
     if(!held||done)return;
     const stop=()=>hold(false);
