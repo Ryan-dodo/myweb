@@ -44,6 +44,21 @@ function Dog({stage="幼年",dog=0}){
   </svg>;
 }
 
+function Boards({boards}){
+  const [tab,select]=useState("coins");
+  const labels={coins:"玩家财富榜",level:"灵宠等级榜",bond:"亲密度榜"};
+  return <details className="ff-card ff-soils ff-boards">
+    <summary>🏆 农场排行榜 · {boards.date}</summary>
+    <p>北京时间每天首次进入农场时更新，展示前 20 名玩家。财富按持有金币统计，同分并列。</p>
+    <div className="ff-row">{Object.entries(labels).map(([key,title])=>
+      <button key={key} aria-pressed={tab===key} onClick={()=>select(key)}>{title}</button>)}</div>
+    <ol>{boards[tab].map(({name,value},i,rows)=>{
+      const rank=rows.findIndex(row=>row.value===value)+1;
+      return <li key={i}><b>{rank}</b><span>{name}</span><strong>{tab==="level"?"Lv.":""}{value}{tab==="coins"?" 金":tab==="bond"?" ♥":""}</strong></li>;
+    })}</ol>
+  </details>;
+}
+
 function Battle({fight,pet,offset,run,busy,note}){
   const lane=useRef(null), dog=useRef(null), target=useRef(50);
   const positions=useRef([]);
@@ -294,7 +309,7 @@ export default function Farm(){
       <p>首次喂食后开始成长，离线也有效。喂食后 24 小时内正常成长，之后降至 30%，满三天暂停。</p>
       <p>5 级进入青年，13 级成年。从 1 级起最快十年升到 100 级。随时可更换灵宠，降 5 级，最低保留 1 级。</p>
       <h3>灵宠互动</h3>
-      <p>点击小狗取名或摸摸脑袋，每天可抚摸 5 次。抚摸、喂食、帮忙各加 2 点亲密度，串门双方各加 3 点，上限 100。不同性格有专属双倍互动。亲密度达到 20、60、100 时解锁新称号。</p>
+      <p>点击小狗取名或摸摸脑袋，每天可抚摸 5 次。抚摸、喂食、帮忙各加 2 点亲密度，串门双方各加 3 点，上限 100。连续 72 小时未喂食扣 3 点，此后每满 24 小时再扣 3 点，最低为 0。不同性格有专属双倍互动。亲密度达到 20、60、100 时解锁新称号。</p>
       <p>去邻居家点小狗即可串门或互助。串门持续 3 小时，可以一起玩或挖到金币，不影响防守。串门和互助每天各 5 次，每家各一次。</p>
       <p>浇水和除草自动选择第一块适合的地，除草缩短剩余时间 20%，萝卜无需除草。可以花 10 金币喂饥饿的小狗，首次喂食留给主人。洗澡增加对方亲密度，看家让对方一小时内防守胜率提升 3 个百分点。</p>
       <h3>签到与串门</h3>
@@ -368,24 +383,26 @@ export default function Farm(){
           </button>;
         })}</div>
       </div>
-      {!visit&&data.soils&&<details className="ff-card ff-soils">
+      {!visit&&data.soils&&data.offer!==undefined&&<details className="ff-card ff-soils">
         <summary>土地升级 · 下茬产能相当于 {plots.reduce((sum,p,i)=>sum+(p?data.soils[me.soils[i]].factor:0),0)} 块普通地</summary>
-        <p>逐级升级，永久保留。下次播种起增产，种价、成熟时间和偷菜数量不变。升级后至少留 5 金买种子。</p>
-        <table><thead><tr><th>土地</th><th>需开垦</th><th>升级费</th><th>每茬产量</th></tr></thead>
-          <tbody>{data.soils.map(s=><tr key={s.name}><td>{s.name}</td><td>{s.fields} 块</td><td>{s.cost} 金</td><td>{12*s.factor}～{20*s.factor}</td></tr>)}</tbody>
+        <p>开垦全部 9 块后，逐块升为黑土地，再全部升银、升金。每升一块费用递增，下次播种生效。升级后需留 5 金买种子。</p>
+        <table><thead><tr><th>土地</th><th>首块</th><th>每次加价</th><th>每茬产量</th></tr></thead>
+          <tbody>{data.soils.slice(1).map(s=><tr key={s.name}><td>{s.name}</td><td>{s.cost}</td><td>+{s.step}</td><td>{12*s.factor}～{20*s.factor}</td></tr>)}</tbody>
         </table>
+        <p>{opened<plots.length?`还需开垦 ${plots.length-opened} 块土地`:data.offer?
+          `${data.soils[data.offer.level+1].name} · ${data.offer.done}/9 · 下一块 ${data.offer.cost} 金`:"全部金土地 · 已满级"}</p>
         {plots.map((p,i)=>{
           if(!p)return null;
           const level=me.soils[i], current=data.soils[level], nextSoil=data.soils[level+1];
-          const locked=nextSoil&&opened<nextSoil.fields;
-          const missing=nextSoil&&nextSoil.cost+5-me.coins;
+          const locked=data.offer?.level!==level;
+          const missing=(data.offer?.cost||0)+5-me.coins;
           return <div key={i} className="ff-row">
             <strong>{i+1} 号 · {current.name} ×{current.factor}
               {p.crop&&(p.factor||1)!==current.factor&&<small>本茬仍为 ×{p.factor||1}</small>}</strong>
             {nextSoil?<button disabled={busy||locked||missing>0} onClick={()=>{
-              if(window.confirm(`花费 ${nextSoil.cost} 金币，将第 ${i+1} 块升级为${nextSoil.name}？下次播种起产量 ×${nextSoil.factor}。`))
-                run("upgrade_soil",{plot:i,soil:level});
-            }}>{locked?"再开垦 "+(nextSoil.fields-opened)+" 块":missing>0?"还差 "+missing+" 金":"升"+nextSoil.name+" · "+nextSoil.cost+" 金"}</button>:<b>已满级</b>}
+              if(window.confirm(`花费 ${data.offer.cost} 金币，将第 ${i+1} 块升级为${nextSoil.name}？下次播种起产量 ×${nextSoil.factor}。`))
+                run("upgrade_soil",{plot:i,soil:level,quote:data.offer.cost});
+            }}>{locked?(opened<plots.length?"未解锁":"本轮已升"):missing>0?"还差 "+missing+" 金":"升"+nextSoil.name+" · "+data.offer.cost+" 金"}</button>:<b>已满级</b>}
           </div>;
         })}
       </details>}
@@ -403,6 +420,7 @@ export default function Farm(){
         {visit?.npc&&<p>老爷爷每天喂边牧，轮流收菜补种。他只守自己的田，不去别人家偷菜。</p>}
         {visit?<p>每块地每天只能尝试一次，成功拿 1～3 个，保底收成不能偷。</p>:armed&&<p>点地播种，再点「浇水」。覆盖已有作物前需要确认。</p>}
       </section>
+      {data.boards&&<Boards boards={data.boards}/>}
       <section className="ff-card"><div className="ff-row"><h3>邻居农场</h3><small>主动对决 {me.used} / {data.limit}</small></div>
         {!data.neighbors.length&&<p>暂时没有邻居，等朋友领取灵宠后就能来串门了。</p>}
         {neighbors.filter(n=>!n.inactive).map(neighbor)}

@@ -26,20 +26,27 @@ class FarmTest(unittest.TestCase):
         with self.db:
             f = load(self.db,1)
             f.pop("soils")
-            f["coins"] = 40000
+            f["coins"] = 500000
             save(self.db,1,f)
         with self.assertRaises(HTTPException):
             self.act(1,"upgrade_soil",soil=0)
         for i in range(1,8):
             self.act(1,"open",plot=i)
-        before = load(self.db,1)["coins"]
-        for level in range(3):
-            self.act(1,"upgrade_soil",soil=level)
-            with self.assertRaises(HTTPException):
-                self.act(1,"upgrade_soil",soil=level)
+        with self.assertRaises(HTTPException):
+            self.act(1,"upgrade_soil",soil=0,quote=1000)
+        before = self.act(1,"open",plot=8)["me"]["coins"]
+        for level, base in enumerate((1000,4000,16000)):
+            for i in range(9):
+                if i:
+                    with self.assertRaises(HTTPException):
+                        self.act(1,"upgrade_soil",soil=level,plot=i,quote=base)
+                self.act(1,"upgrade_soil",soil=level,plot=i,quote=base+i*base//4)
+                if i==0:
+                    with self.assertRaises(HTTPException):
+                        self.act(1,"upgrade_soil",soil=level+1,quote=base*4)
         with self.assertRaises(HTTPException):
             self.act(1,"upgrade_soil",soil=3)
-        self.assertEqual(load(self.db,1)["coins"],before-21000)
+        self.assertEqual(load(self.db,1)["coins"],before-378000)
         self.assertIn(self.act(1,"water")["me"]["plots"][0]["stock"][0],range(12,21))
         self.now += RADISH
         self.act(1,"harvest")
@@ -47,11 +54,33 @@ class FarmTest(unittest.TestCase):
         self.act(2,"water_friend",target=1)
         self.now += RADISH
         visit = self.act(2,"view",target=1)["visit"]
-        self.assertEqual(visit["soils"][:2],[3,0])
+        self.assertEqual(visit["soils"][:2],[3,3])
         count, available = visit["plots"][0]["stock"]
         self.assertIn(count,range(96,161,8))
         self.assertEqual(available,count-3)
         self.assertEqual(self.act(1,"harvest")["me"]["soils"][0],3)
+
+    def test_boards_and_hunger(self):
+        original = self.act(1,"view")["boards"]
+        with self.db:
+            f = load(self.db,2)
+            f.update(coins=777,bond=40,first_meal=False)
+            save(self.db,2,f)
+        self.assertEqual(self.act(2,"view")["boards"], original)
+        self.now += 3*DAY
+        boards = self.act(1,"view")["boards"]
+        self.assertEqual(boards["coins"][0],dict(name="B",value=777))
+        self.assertEqual(len(boards["level"]),2)
+        self.assertEqual(boards["bond"][0],dict(name="B",value=37))
+        for _ in range(2):
+            self.assertEqual(self.act(2,"view")["me"]["pet"]["bond"],37)
+        self.now += DAY
+        self.assertEqual(self.act(2,"view")["me"]["pet"]["bond"],34)
+        self.act(1,"feed_friend",target=2)
+        self.now += 2*DAY
+        self.assertGreater(self.act(2,"view")["me"]["pet"]["bond"],34)
+        self.now += 50*DAY
+        self.assertEqual(self.act(2,"view")["me"]["pet"]["bond"],0)
 
     def test_crop_balance(self):
         for count in range(12,21):

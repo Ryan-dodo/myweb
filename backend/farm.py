@@ -19,10 +19,10 @@ LIMIT = 10
 STAKE = 5
 LAND = [10, 30, 80, 180, 400, 850, 1800, 3800, 8000]
 SOILS = [
-    dict(name="普通土地", factor=1, cost=0, fields=1),
-    dict(name="黑土地", factor=2, cost=1000, fields=4),
-    dict(name="银土地", factor=4, cost=4000, fields=6),
-    dict(name="金土地", factor=8, cost=16000, fields=8),
+    dict(name="普通土地", factor=1, cost=0, step=0),
+    dict(name="黑土地", factor=2, cost=1000, step=250),
+    dict(name="银土地", factor=4, cost=4000, step=1000),
+    dict(name="金土地", factor=8, cost=16000, step=4000),
 ]
 CST = timezone(timedelta(hours=8))
 # Seed price, unit sale value, grow time in seconds, artwork
@@ -80,6 +80,7 @@ class Move(BaseModel):
     dog: int = Field(0, ge=0, le=4, strict=True)
     crop: str = ""
     seen: int = Field(0, ge=0)
+    quote: int | None = Field(None, ge=0, strict=True)
     soil: int | None = Field(None, ge=0, lt=len(SOILS), strict=True)
     previous: str = ""
     token: str = ""
@@ -110,6 +111,45 @@ def upgrade(f):
     f.setdefault("birth", f["fed"]-f["xp"])
     f["plots"].extend([None]*(len(LAND)-len(f["plots"])))
     return f
+
+
+def decay_bond(f, now):
+    # Anchor deductions to the last meal, even across long offline periods.
+    days = int((now-f["fed"])//DAY)
+    if days >= 3:
+        last = max(f["fed"]+2*DAY, f.get("bond_checked", 0))
+        missed = int((now-last)//DAY)
+        if missed > 0:
+            f["bond"] = max(0, f.get("bond", 0)-3*missed)
+            f["bond_checked"] = last+missed*DAY
+
+
+def soil_offer(f):
+    level = min(f["soils"])
+    if None in f["plots"] or level == len(SOILS)-1:
+        return None
+    tier = SOILS[level+1]
+    done = sum(s > level for s in f["soils"])
+    return dict(level=level, done=done, cost=tier["cost"]+done*tier["step"])
+
+
+def daily_boards(db, day, now):
+    db.execute("CREATE TABLE IF NOT EXISTS farm_boards(slot INTEGER PRIMARY KEY, season TEXT, day INTEGER, data TEXT)")
+    row = db.execute("SELECT data FROM farm_boards WHERE slot=1 AND season=? AND day=?", (SEASON, day)).fetchone()
+    if row:
+        return json.loads(row[0])
+    players = []
+    for name, raw in db.execute("SELECT username,state FROM farms JOIN users ON users.id=uid WHERE uid!=? ORDER BY uid", (NPC,)):
+        farm = upgrade(json.loads(raw))
+        decay_bond(farm, now)
+        dog = pet(farm, now)
+        players.append(dict(name=name, coins=farm["coins"], level=dog["level"], bond=dog["bond"]))
+    boards = dict(date=datetime.fromtimestamp(now, CST).date().isoformat())
+    for key in ("coins", "level", "bond"):
+        top = sorted(players, key=lambda player: -player[key])[:20]
+        boards[key] = [dict(name=p["name"], value=p[key]) for p in top]
+    db.execute("INSERT OR REPLACE INTO farm_boards VALUES(1,?,?,?)", (SEASON, day, json.dumps(boards)))
+    return boards
 
 
 def pet(f, now):
@@ -269,6 +309,7 @@ def socialize(db, uid, f, move, now):
     require(target != uid, "请选择其他农场")
     other = load(db,target)
     require(other, "农场不存在")
+    decay_bond(other, now)
     if a == "playdate":
         require(f.get("away_until",0)<=now, "小狗还在外面玩")
         require(len(daily["trips"])<5 and target not in daily["trips"], "今日串门次数已用完或已去过这家")
@@ -453,6 +494,7 @@ def play(db, uid, move, now):
     else:
         require(a != "adopt", "已领取过灵宠")
     f.setdefault("soils", [0]*len(LAND))
+    decay_bond(f, now)
     # Reuse the daily reset bucket. A relative rank breaks ties without
     # storing login timestamps or a history of farm visits.
     entering = a == "adopt" or (a == "view" and move.entering) or f["day"] != day
@@ -512,10 +554,13 @@ def play(db, uid, move, now):
         require(move.soil == level, "土地已变化，请刷新")
         require(level+1 < len(SOILS), "已是最高等级")
         tier = SOILS[level+1]
-        require(len(LAND)-f["plots"].count(None) >= tier["fields"], "开垦数量不足")
-        require(f["coins"] >= tier["cost"] + min(c[0] for c in CROPS.values()),
+        offer = soil_offer(f)
+        require(offer, "请先开垦全部土地")
+        require(level == offer["level"], "请先完成所有低等级土地的升级")
+        require(move.quote == offer["cost"], "升级费用已变动，请刷新后重新确认")
+        require(f["coins"] >= offer["cost"] + min(c[0] for c in CROPS.values()),
                 "升级后需留足购买种子的金币")
-        spend(f, tier["cost"])
+        spend(f, offer["cost"])
         f["soils"][move.plot] += 1
         msg = f'第 {move.plot+1} 块已升级为{tier["name"]}，下次播种产量 ×{tier["factor"]}'
     elif a in ("sow", "open_sow", "replace", "plant"):
@@ -591,6 +636,7 @@ def play(db, uid, move, now):
         (NPC_NAME, NPC, uid)
     ):
         other = upgrade(json.loads(raw))
+        decay_bond(other, now)
         tried = f["raids"].get(str(key), [])
         item = dict(id=key, name=name, npc=key == NPC, pet=pet(other, now),
                     available=any(eligible(q, now, tried, i) for i,q in enumerate(other["plots"])))
@@ -610,13 +656,14 @@ def play(db, uid, move, now):
     if entering:
         f["entry_rank"] = highest + 1
     save(db, uid, f)
+    boards = daily_boards(db, day, now)
     for plot in f["plots"]:
         if plot and plot.get("ready"):
             plot["stock"] = stock(plot)
             plot.pop("units", None)
     f.pop("entry_rank", None)
     neighbors = [item for _,item in sorted(ranked)]
-    return dict(now=now, me=dict(**f, pet=pet(f, now)), neighbors=neighbors,
+    return dict(now=now, boards=boards, offer=soil_offer(f), me=dict(**f, pet=pet(f, now)), neighbors=neighbors,
                 visit=visit, message=msg, reward=reward, crops=CROPS, prices=LAND, soils=SOILS, limit=LIMIT)
 
 

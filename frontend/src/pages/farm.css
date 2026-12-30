@@ -140,3 +140,9 @@
 .ff-soils small{display:block}
 .ff-soils button{padding:7px 9px;font-size:12px}
 .ff-soils button:disabled{color:#455443;background:#e6ebdb}
+.ff-boards .ff-row button{flex:1;padding:8px 1px}
+.ff-boards button[aria-pressed=false]{background:#e6ebdb;color:#364a35}
+.ff-boards ol{list-style:none;margin:6px 0 0;padding:0;max-height:320px;overflow:auto}
+.ff-boards li{display:grid;grid-template-columns:2em 1fr auto;align-items:center;padding:7px 0;border-bottom:1px solid #78633225;font-size:14px}
+.ff-boards li span{overflow-wrap:anywhere}
+.ff-boards li:nth-child(-n+3) b{color:#92520d}
