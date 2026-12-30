@@ -171,3 +171,12 @@
 .ff-litter{display:grid;flex:1;width:min(100%,680px);grid-template:repeat(3,1fr)/repeat(3,1fr);place-items:center;gap:4px}
 .ff .ff-litter button{width:58px;height:58px;padding:0;font-size:32px;background:#fff4cf;border:2px dashed #9e5729;border-radius:50%;box-shadow:0 4px 12px #1a271d88;transform:rotate(-12deg)}
 .ff .ff-litter button:active{transform:scale(.8)}
+
+.ff-magic{margin:12px 0 6px;padding:12px;border:1px solid #d4ae58;border-radius:var(--ui-control);background:linear-gradient(120deg,#fff3c8,#ffe3b8);color:#613912}
+.ff-magic .ff-row+ .ff-row{margin:9px 0}
+.ff-magic b{font-size:17px}
+.ff-magic small{display:block;font-size:12px;color:#725225}
+.ff-magic p{color:#533114;margin:6px 0;font-weight:600}
+.ff .ff-magic button{padding:8px 10px;background:#724222;color:#fff9de}
+.ff .ff-magic button[aria-pressed=true]{background:#236744}
+.ff .ff-magic button:disabled{background:#dfc89e;color:#563c20}

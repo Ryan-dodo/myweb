@@ -35,6 +35,27 @@ CROPS = {
 }
 
 
+# Regular crops remain a separate shop and pricing baseline.
+MAGIC = {
+    "繁荣·草莓": (2.5, 4, "🍓", "成熟后 1 小时内手动收获，额外获得 300 金币。"),
+    "坚固·榴莲": (3, 5, "🛡️", "整茬免偷，所有果实都留给主人。"),
+    "灵巧·香蕉": (2.5, 4, "🍌", "成熟满 1 小时自动收入菜篮，离线也生效。"),
+    "黄金·西瓜": (8, 6, "🍉", "每个卖 8 金币，高级土地增产也按此价结算。"),
+    "丰饶·蓝莓": (2, 5, "🫐", "产量翻倍，可叠加土地倍率。"),
+    "暖心·蜜桃": (2.5, 4, "🍑", "主人收获时小狗亲密度增加 20 点，最高 100。"),
+    "幸运·菠萝": (3, 6, "🍍", "收获时必得 50～250 枚随机金币。"),
+    "晨露·橙子": (2.5, 3, "🍊", "播种即自动浇水，收获再送 60 金币。"),
+    "满穗·葡萄": (3, 5, "🍇", "固定满产 20 个，再乘土地倍率。"),
+    "回春·苹果": (2, 4, "🍎", "收获时让其他已浇水且未成熟的作物提前 1 小时成熟，最多提前到现在。"),
+}
+ALL_CROPS = {**CROPS, **{name:[2,unit,hours*3600,icon] for name,(unit,hours,icon,_) in MAGIC.items()}}
+
+
+def daily_seed(day):
+    launch = datetime(2026,12,30,tzinfo=CST).date().toordinal()-datetime(1970,1,1).toordinal()
+    return tuple(MAGIC)[(day-launch)%len(MAGIC)]
+
+
 SEASON = "opening-4"
 NPC = -1  # Farm-only identity, never a login or a session.
 NPC_NAME = "NPC老爷爷"
@@ -72,7 +93,7 @@ def shorten_existing_crops(db, now):
             cost, unit, hours = previous[p["crop"]]
             p.update(cost=cost, unit=unit)
             if p.get("ready",0)>now:
-                p["ready"] = now+(p["ready"]-now)*CROPS[p["crop"]][2]/(hours*3600)
+                p["ready"] = now+(p["ready"]-now)*ALL_CROPS[p["crop"]][2]/(hours*3600)
             changed = True
         if changed:
             save(db, uid, farm)
@@ -89,7 +110,7 @@ def initialize_farm():
 def season():
     with closing(sqlite3.connect("myweb.db")) as db:
         opened = db.execute("SELECT opened FROM farm_seasons WHERE name=?", (SEASON,)).fetchone()
-        return {"season": SEASON, "opened": opened[0] if opened else None}
+        return {"season": SEASON, "magic_count": len(MAGIC), "opened": opened[0] if opened else None}
 
 
 class Move(BaseModel):
@@ -190,6 +211,11 @@ def pet(f, now):
 
 
 def save(db, uid, f):
+    due = [p["ready"]+3600 for p in f["plots"] if p and p["crop"]=="灵巧·香蕉" and "ready" in p]
+    if due:
+        f["banana_due"] = min(due)
+    else:
+        f.pop("banana_due", None)
     db.execute("INSERT OR REPLACE INTO farms VALUES (?,?)", (uid, json.dumps(f)))
 
 
@@ -225,7 +251,7 @@ def tend_grandpa(db, now):
         f["rotation"] = True
         changed = True
     for p in f["plots"]:
-        price, value, _, _ = CROPS[p["crop"]]
+        price, value, _, _ = ALL_CROPS[p["crop"]]
         harvest = p["ready"]+p["hold"]
         if now >= harvest:
             rounds = 1+int((now-harvest)//NPC_CYCLE)
@@ -249,16 +275,19 @@ def tend_grandpa(db, now):
 
 
 def water(p, now):
-    p.update(ready=now+CROPS[p["crop"]][2], units=secrets.choice(range(12, 21))*p.get("factor", 1))
+    units = 20 if p["crop"] == "满穗·葡萄" else secrets.choice(range(12, 21))
+    if p["crop"] == "丰饶·蓝莓":
+        units *= 2
+    p.update(ready=now+ALL_CROPS[p["crop"]][2], units=units*p.get("factor", 1))
 
 
 def can_weed(p, now):
     return (p and p.get("ready", 0)>now and not p.get("weeded")
-            and CROPS[p["crop"]][2]>3*3600)
+            and ALL_CROPS[p["crop"]][2]>3*3600)
 
 
 def stock(p):
-    cost, unit, *_ = CROPS[p["crop"]]
+    cost, unit, *_ = ALL_CROPS[p["crop"]]
     unit = p.get("unit", unit)
     reserve = ceil(p.get("cost", cost)/unit)
     if "units" in p:
@@ -269,6 +298,8 @@ def stock(p):
         left = max(12 + int(p["id"], 16)%9, ceil((old-p.get("taken", 0))/unit))
         if p.get("taken"):
             return left, 0
+    if p["crop"] == "坚固·榴莲":
+        return left, 0
     return left, max(0, left-reserve)
 
 
@@ -278,6 +309,7 @@ def ripe(p, now):
 
 def eligible(p, now, tried, index):
     return bool(ripe(p, now) and ("hold" not in p or now+30 < p["ready"]+p["hold"])
+                and (p["crop"] != "灵巧·香蕉" or now+30 < p["ready"]+3600)
                 and stock(p)[1] and index not in tried)
 
 
@@ -456,7 +488,7 @@ def food_bonus(battle, positions):
 
 def add_crop(f, p, count):
     crop = p["crop"]
-    value = count*p.get("unit", CROPS[crop][1])
+    value = count*p.get("unit", ALL_CROPS[crop][1])
     item = f.setdefault("basket", {}).setdefault(crop, {"count": 0, "value": 0})
     item["count"] += count
     item["value"] += value
@@ -513,6 +545,46 @@ def settle(db, uid, f, now, cheers=0):
     return result
 
 
+def auto_harvest(db, now):
+    # Process before any visitor reads a field, including while its owner is offline.
+    collected = set()
+    rows = db.execute("SELECT uid FROM farms WHERE json_extract(state,'$.banana_due')<=?", (now,)).fetchall()
+    for (uid,) in rows:
+        f = load(db, uid)
+        for i, p in enumerate(f["plots"]):
+            if p and p["crop"]=="灵巧·香蕉" and "ready" in p and p["ready"]+3600<=now:
+                count = stock(p)[0]
+                add_crop(f, p, count)
+                collected.add((uid,i))
+                record(f, p["ready"]+3600, f"第 {i+1} 块地的灵巧·香蕉 × {count} 已自动收入菜篮")
+                f["plots"][i] = {}
+        save(db, uid, f)
+    return collected
+
+
+def harvest_magic(f, p, now):
+    crop = p["crop"]
+    bonus = 0
+    if crop == "繁荣·草莓" and now-p["ready"]<3600:
+        bonus = 300
+    elif crop == "幸运·菠萝":
+        bonus = 50+secrets.randbelow(201)
+    elif crop == "晨露·橙子":
+        bonus = 60
+    elif crop == "暖心·蜜桃":
+        gain = bond(f,"蜜桃",20)
+        return f"，亲密度 +{gain}"
+    elif crop == "回春·苹果":
+        growing = [q for q in f["plots"] if q and q.get("ready",0)>now]
+        for q in growing:
+            q["ready"] = max(now, q["ready"]-3600)
+        return f"，已加速 {len(growing)} 块地"
+    if bonus:
+        f["coins"] += bonus
+        return f"，额外到账 {bonus} 金币"
+    return ""
+
+
 def settle_timeouts(db, now):
     # Process abandoned games before reading either participant's farm.
     expired = db.execute("SELECT uid FROM farms WHERE json_extract(state,'$.battle.end')<=?", (now-20,)).fetchall()
@@ -527,9 +599,12 @@ def play(db, uid, move, now):
     db.execute("CREATE TABLE IF NOT EXISTS farms(uid INTEGER PRIMARY KEY,state TEXT NOT NULL)")
     require(db.execute("SELECT 1 FROM users WHERE id=?", (uid,)).fetchone(), "账号不存在")
     tend_grandpa(db, now)
+    collected = auto_harvest(db, now)
     settle_timeouts(db, now)
     f = load(db, uid)
     a = move.action
+    if a in ("sell","harvest") and (uid,move.plot) in collected:
+        a = "view"
     day = int((now+28800)//DAY)
     gift = False
     if not f:
@@ -624,17 +699,26 @@ def play(db, uid, move, now):
         f["soils"][move.plot] += 1
         msg = f'第 {move.plot+1} 块已升级为{tier["name"]}，下次播种产量 ×{tier["factor"]}'
     elif a in ("sow", "open_sow", "replace", "plant"):
-        require(move.crop in CROPS, "请选择有效种子")
+        if move.crop in MAGIC:
+            require(move.crop == daily_seed(day), "魔法种子已更新，请刷新种子铺")
+            require(f.get("magic_day") != day, "今日魔法种子已使用")
+            f["magic_day"] = day
+        else:
+            require(move.crop in CROPS, "请选择有效种子")
         if a == "replace":
             require(p and p["id"] == move.previous, "原作物已变化，请刷新后再试")
         else:
             require(p == {}, "请确认当前地块为空地")
-        price = CROPS[move.crop][0]
+        price = ALL_CROPS[move.crop][0]
         spend(f, price)
         f["plots"][move.plot] = dict(crop=move.crop, id=secrets.token_hex(8),
-                                     cost=price, unit=CROPS[move.crop][1],
+                                     cost=price, unit=ALL_CROPS[move.crop][1],
                                      factor=SOILS[f["soils"][move.plot]]["factor"],
                                      attempts=[])
+        if move.crop == "晨露·橙子":
+            water(f["plots"][move.plot], now)
+        if move.crop in MAGIC:
+            msg = move.crop+" · "+MAGIC[move.crop][3]
     elif a == "water":
         require(p and "ready" not in p, "无需浇水")
         water(p, now)
@@ -644,6 +728,7 @@ def play(db, uid, move, now):
         value = add_crop(f, p, count)
         f["plots"][move.plot] = {}
         msg = f'{p["crop"]} × {count} 已收入菜篮，卖出后获得 {value} 金币'
+        msg += harvest_magic(f, p, now)
     elif a == "feed":
         first = f.get("first_meal", False)
         require(first or now-f["fed"] >= 3600, "刚吃饱，稍后再喂")
@@ -723,7 +808,10 @@ def play(db, uid, move, now):
             plot.pop("units", None)
     f.pop("entry_rank", None)
     neighbors = [item for _,item in sorted(ranked)]
-    return dict(now=now, boards=boards, offer=soil_offer(f), me=dict(**f, pet=pet(f, now)), neighbors=neighbors,
+    magic = dict(today=daily_seed(day), used=f.get("magic_day")==day,
+                 reset=(day+1)*DAY-28800, effects={name:spec[3] for name,spec in MAGIC.items()},
+                 seeds={name:ALL_CROPS[name] for name in MAGIC})
+    return dict(now=now, magic=magic, boards=boards, offer=soil_offer(f), me=dict(**f, pet=pet(f, now)), neighbors=neighbors,
                 visit=visit, message=msg, reward=reward, crops=CROPS, prices=LAND, soils=SOILS, limit=LIMIT)
 
 

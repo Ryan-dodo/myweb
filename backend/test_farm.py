@@ -82,6 +82,72 @@ class FarmTest(unittest.TestCase):
         self.now += 50*DAY
         self.assertEqual(self.act(2,"view")["me"]["pet"]["bond"],0)
 
+    def magic_plot(self, name):
+        from farm import daily_seed
+        while daily_seed(int((self.now+28800)//DAY)) != name:
+            self.now += DAY
+        self.act(1,"open_sow",crop=name)
+        if name != "晨露·橙子":
+            self.act(1,"water")
+        return load(self.db,1)["plots"][0]
+
+    def test_magic_rotation(self):
+        from farm import MAGIC
+        self.now = DAY-28801
+        m = self.act(1,"view")["magic"]
+        name = m["today"]
+        with self.assertRaises(HTTPException):
+            self.act(1,"open_sow",crop=next(n for n in MAGIC if n!=name))
+        self.act(1,"open_sow",crop=name)
+        with self.assertRaises(HTTPException):
+            self.act(1,"open_sow",plot=1,crop=name)
+        self.now += 1
+        m = self.act(1,"view")["magic"]
+        self.assertFalse(m["used"])
+        self.assertNotEqual(m["today"],name)
+        self.act(1,"open_sow",plot=1,crop=m["today"])
+        self.assertEqual(load(self.db,1)["plots"][0]["crop"],name)
+
+    def test_magic_fruits(self):
+        from farm import MAGIC
+        for name,(unit,hours,_,_) in MAGIC.items():
+            with self.subTest(name=name):
+                self.db.execute("DELETE FROM farms WHERE uid=1")
+                self.db.commit()
+                self.act(1,"adopt")
+                p = self.magic_plot(name)
+                self.assertEqual(p["ready"],self.now+hours*3600)
+                self.now = p["ready"]
+                if name=="坚固·榴莲":
+                    with self.assertRaises(HTTPException):
+                        self.act(2,"steal",target=1)
+                if name=="回春·苹果":
+                    self.act(1,"open_sow",plot=1,crop="萝卜")
+                    self.act(1,"water",plot=1)
+                f = self.act(1,"harvest")["me"]
+                item = f["basket"][name]
+                self.assertEqual(item["value"],item["count"]*unit)
+                if name=="繁荣·草莓": self.assertEqual(f["coins"],388)
+                if name=="黄金·西瓜": self.assertEqual(unit,8)
+                if name=="丰饶·蓝莓": self.assertIn(item["count"],range(24,41,2))
+                if name=="满穗·葡萄": self.assertEqual(item["count"],20)
+                if name=="幸运·菠萝": self.assertIn(f["coins"],range(138,339))
+                if name=="暖心·蜜桃": self.assertEqual(f["bond"],20)
+                if name=="晨露·橙子": self.assertEqual(f["coins"],148)
+                if name=="回春·苹果": self.assertEqual(f["plots"][1]["ready"],self.now+7200)
+
+    def test_magic_expiry(self):
+        self.now = self.magic_plot("繁荣·草莓")["ready"]+3600
+        self.assertEqual(self.act(1,"harvest")["me"]["coins"],88)
+
+    def test_offline_bananas(self):
+        p = self.magic_plot("灵巧·香蕉")
+        self.now = p["ready"]+3599
+        self.assertTrue(self.act(2,"view",target=1)["visit"]["plots"][0])
+        self.now += 1
+        self.assertFalse(self.act(2,"view",target=1)["visit"]["plots"][0])
+        self.assertEqual(self.act(1,"view")["me"]["basket"][p["crop"]]["count"],p["units"])
+
     def test_crop_balance(self):
         for count in range(12,21):
             previous, rate = 0, float("inf")

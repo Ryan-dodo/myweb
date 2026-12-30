@@ -258,6 +258,7 @@ export default function Farm(){
   const [closed,setClosed]=useState(false);
   const [showHistory,setHistory]=useState(false);
   const [armed,arm]=useState(false);
+  const selectedMagic=useRef(null);
   const refreshRequest=useRef(null);
   const lock=useRef(false), offset=useRef(0);
   const visit=data?.visit, me=data?.me, fight=me?.battle;
@@ -291,7 +292,11 @@ export default function Farm(){
       if(!background||d.message||d.me?.outcome)notify(d.message&&!d.me?.outcome?{text:d.message}:null);
       else notify(old=>old?.error?null:old);
       if(d.me?.trash?.length)setPanel(null);
-      if(!background)arm(false);
+      if(!background||selectedMagic.current&&(d.magic?.used||d.magic?.today!==selectedMagic.current)){
+        arm(false);
+        if(selectedMagic.current)choose("萝卜");
+        selectedMagic.current=null;
+      }
       if(action==="read_updates")setHistory(false);
       if(action==="switch")change(false);
       if(action==="visit"||action==="view"){showPet(false);change(false)}
@@ -312,12 +317,15 @@ export default function Farm(){
     if(!me||fight)return;
     const refresh=()=>{if(!document.hidden)run("refresh",{target:visit?.id});};
     const timer=setInterval(refresh,60000);
+    const due=Math.min(data.magic?.reset??Infinity,me.banana_due??Infinity);
+    const rollover=Number.isFinite(due)?setTimeout(refresh,Math.max(500,(due-data.now)*1000+150)):null;
     document.addEventListener("visibilitychange",refresh);
     return ()=>{
       clearInterval(timer);
+      clearTimeout(rollover);
       document.removeEventListener("visibilitychange",refresh);
     };
-  },[me,visit,fight,run]);
+  },[me,visit,fight,run,data]);
   useEffect(()=>{
     const controller=new AbortController();
     fetch("/updates.json",{cache:"no-store",signal:controller.signal})
@@ -348,7 +356,8 @@ export default function Farm(){
   const plots=(visit||me)?.plots||[];
   const next=plots.indexOf(null);
   const opened=plots.filter(p=>p!==null).length;
-  const icon=name=>data.crops[name]?.[3]||"🌿";
+  const magic=data?.magic, today=magic?.today, special=magic?.seeds[today];
+  const icon=name=>data.crops[name]?.[3]||magic?.seeds[name]?.[3]||"🌿";
   return <main className="ff"><div className="ff-wrap">
     <header><BackButton /><strong>灵宠农场</strong>
       {me?<b>🪙 {me.coins}</b>:<span>🌾</span>}</header>
@@ -369,6 +378,10 @@ export default function Farm(){
         <tbody>{Object.entries(data.crops).map(([name,[cost,value,time]])=><tr key={name}>
           <td>{icon(name)} {name}</td><td>{cost} 金</td><td>{value} 金</td><td>{Math.ceil(cost/value)} 个</td><td>{time/3600} 小时</td>
         </tr>)}</tbody></table>}
+      {magic&&<><h3>每日魔法种子</h3>
+        <p>北京时间零点换新。每天每人限种一次，选中后点地扣 2 金。跨天保留已播种的效果，覆盖不返还次数。收获奖励归主人，不随土地倍率翻倍。</p>
+        {Object.entries(magic.effects).map(([fruit,effect])=><p key={fruit}><strong>{icon(fruit)} {fruit}</strong> · {effect}</p>)}
+      </>}
       <h3>灵宠成长</h3>
       <p>首次喂食后开始成长，离线也有效。喂食后 24 小时内正常成长，之后降至 30%，满三天暂停。</p>
       <p>5 级进入青年，13 级成年。从 1 级起最快十年升到 100 级。随时可更换灵宠，降 5 级，最低保留 1 级。</p>
@@ -429,14 +442,14 @@ export default function Farm(){
           const level=(visit||me).soils?.[i]??0;
           const soil=data.soils?.[level];
           const sow=armed&&!visit;
-          const cost=data.crops[seed][0];
+          const cost=(data.crops[seed]||magic.seeds[seed])[0];
           const action=sow?(!p?"open_sow":name?"replace":"sow"):!p?"open":!name?"sow":!p.ready?"water":mature?"harvest":null;
           const text=sow&&(p||i===next)?(!p?"开垦并种 · "+((data.prices?.[opened]??10)+cost)+" 金":name?"换种"+seed:"种"+seed):!p?i===next?"开垦 · "+(data.prices?.[opened]??10)+" 金":"第 "+(i+1)+" 块":!name?"种"+seed:!p.ready?name+" · 浇水":mature?"收获"+name:name+" "+duration(p.ready-now);
           return <button key={i} data-soil={level} className={(!p?i===next&&!visit?"wild next ":"wild ":"")+(mature?"ripe":"")} disabled={busy||(visit?!p?.can:!action||(!p&&i!==next))}
             onClick={()=>{
               if(visit)return run("steal",{plot:i,target:visit.id});
               if(action==="replace"&&!window.confirm("确认覆盖第 "+(i+1)+" 块地的"+name+"？原作物和收成将丢失，消耗 "+cost+" 金币改种"+seed+"，需另行浇水。")){
-                arm(false);
+                selectedMagic.current=null;choose("萝卜");arm(false);
                 return;
               }
               run(action,{plot:i,crop:seed,previous:p?.id});
@@ -444,6 +457,8 @@ export default function Farm(){
             {level>0&&<em>{soil.name} ×{soil.factor}</em>}
             <span>{!p?i===next&&!visit?"⛏️":"🌿":!name?"🌰":mature?icon(name):!p.ready?"💧":"🌱"}</span>
             <b>{visit?(p?.tried?"今日已试":p?.can?"偷"+name:mature?"不可偷":name||"空地"):text}</b>
+            {mature&&name==="繁荣·草莓"&&now<p.ready+3600&&<small>+300 · {duration(p.ready+3600-now)}</small>}
+            {mature&&name==="灵巧·香蕉"&&<small>{duration(p.ready+3600-now)} 后入篮</small>}
             {mature&&p.stock&&<small>剩 {p.stock[0]} · {p.stock[1]?"可偷 "+p.stock[1]:"已保护"}</small>}
           </button>;
         })}</div>
@@ -480,10 +495,20 @@ export default function Farm(){
         <div className="ff-row"><h3>{visit?"邻居的菜地":"种子铺 · 已垦 "+opened+"/"+plots.length}</h3>
           <button onClick={()=>view(visit?.id)}>↻ 刷新</button></div>
         {!visit&&<div className="ff-shop">{Object.entries(data.crops).map(([name,[cost,,time]])=>
-          <button key={name} disabled={busy} aria-pressed={armed&&seed===name} onClick={()=>{choose(name);arm(true);}}>{icon(name)} {name}<br/><small>{cost} 金 · {time/3600}时</small></button>)}</div>}
-        {armed&&!visit&&<button onClick={()=>arm(false)}>取消选种</button>}
+          <button key={name} disabled={busy} aria-pressed={armed&&seed===name} onClick={()=>{selectedMagic.current=null;choose(name);arm(true);}}>{icon(name)} {name}<br/><small>{cost} 金 · {time/3600}时</small></button>)}</div>}
+        {!visit&&special&&<div className="ff-magic">
+          <div className="ff-row"><strong>✨ 今日魔法种子</strong><small>{duration(magic.reset-now)} 后换新</small></div>
+          <div className="ff-row">
+            <div><b>{icon(today)} {today}</b><small>{special[2]/3600} 小时成熟 · 每个卖 {special[1]} 金</small></div>
+            <button disabled={busy||magic.used||now>=magic.reset} aria-pressed={armed&&seed===today}
+              onClick={()=>{selectedMagic.current=today;choose(today);arm(true);}}>{magic.used?"今日已种":armed&&seed===today?"已选中":special[0]+" 金选种"}</button>
+          </div>
+          <p>{magic.effects[today]}</p>
+          <small>每日限种 1 次 · 北京时间零点刷新</small>
+        </div>}
+        {armed&&!visit&&<button onClick={()=>{selectedMagic.current=null;choose("萝卜");arm(false);}}>取消选种</button>}
         {visit?.npc&&<p>老爷爷每 20 分钟轮熟一块地，通常有 3～4 块成熟。每块地每天限试一次，补种不会重置次数。</p>}
-        {visit?<p>每块地每天只能尝试一次，成功拿 1～3 个，保底收成不能偷。</p>:armed&&<p>点地播种，再点「浇水」。覆盖已有作物前需要确认。</p>}
+        {visit?<p>每块地每天只能尝试一次，成功拿 1～3 个，保底收成不能偷。</p>:armed&&<p>点地播种，除晨露橙子外需再点「浇水」。覆盖已有作物前需要确认。</p>}
       </section>
       <section className="ff-card"><div className="ff-row"><h3>邻居农场</h3><small>主动对决 {me.used} / {data.limit}</small></div>
         {!data.neighbors.length&&<p>暂时没有邻居，等朋友领取灵宠后就能来串门了。</p>}
