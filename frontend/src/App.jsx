@@ -19,8 +19,10 @@ import AI from "@/pages/ai.jsx";
 // ✅ 正确路径：App.jsx 在 src/ 下，components 也在 src/ 下
 
 
+const Shorts=lazy(()=>import("./pages/Shorts"));
 const Tower=lazy(()=>import("./tower/Tower"));
 const titles = {
+  "/shorts":"短视频",
   "/tower":"肉鸽尖塔",
   "/logined":"个人中心", "/ourpage":"聊天室", "/guide":"导航中心",
   "/updates":"更新日志", "/activity":"网站动态", "/todo":"任务管理",
@@ -58,6 +60,7 @@ function App() {
         <Route path="/screws" element={<Screws />} />
         <Route path="/farm" element={<Farm />} />
         <Route path="/board" element={<Board />} />
+        <Route path="/shorts" element={<Suspense fallback="正在加载短视频…"><Shorts/></Suspense>} />
         <Route path="/tower" element={<Suspense fallback="正在登塔…"><Tower/></Suspense>} />
         <Route path="/files" element={<Files />} />
           <Route path="/ai" element={<AI />} />
