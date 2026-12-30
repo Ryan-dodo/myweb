@@ -2,6 +2,7 @@
 from bisect import bisect_right
 from datetime import datetime, timedelta, timezone
 import json
+from math import ceil
 import secrets
 import sqlite3
 import time
@@ -27,10 +28,10 @@ SOILS = [
 CST = timezone(timedelta(hours=8))
 # Seed price, unit sale value, grow time in seconds, artwork
 CROPS = {
-    "萝卜": [5, 2, 6*3600, "🥕"],
-    "番茄": [12, 4, 14*3600, "🍅"],
-    "玉米": [25, 7, 26*3600, "🌽"],
-    "南瓜": [40, 11, 48*3600, "🎃"],
+    "萝卜": [5, 2, 3*3600, "🥕"],
+    "番茄": [7, 2.5, 4*3600, "🍅"],
+    "玉米": [9, 3, 5*3600, "🌽"],
+    "南瓜": [11, 3.5, 6*3600, "🎃"],
 }
 
 
@@ -58,9 +59,29 @@ def open_season(db):
         db.execute("DELETE FROM farms WHERE uid > 0")
 
 
+def shorten_existing_crops(db, now):
+    # Old player plots keep their original economics until harvested.
+    previous = {"萝卜": (5,2,6), "番茄": (12,4,14), "玉米": (25,7,26), "南瓜": (40,11,48)}
+    rows = db.execute("SELECT uid,state FROM farms WHERE uid>0").fetchall()
+    for uid, raw in rows:
+        farm = json.loads(raw)
+        changed = False
+        for p in farm["plots"]:
+            if not p or "unit" in p:
+                continue
+            cost, unit, hours = previous[p["crop"]]
+            p.update(cost=cost, unit=unit)
+            if p.get("ready",0)>now:
+                p["ready"] = now+(p["ready"]-now)*CROPS[p["crop"]][2]/(hours*3600)
+            changed = True
+        if changed:
+            save(db, uid, farm)
+
+
 def initialize_farm():
     with closing(sqlite3.connect("myweb.db")) as db, db:
         open_season(db)
+        shorten_existing_crops(db, time.time())
         tend_grandpa(db, time.time())
 
 
@@ -233,18 +254,19 @@ def water(p, now):
 
 def can_weed(p, now):
     return (p and p.get("ready", 0)>now and not p.get("weeded")
-            and CROPS[p["crop"]][2]>6*3600)
+            and CROPS[p["crop"]][2]>3*3600)
 
 
 def stock(p):
     cost, unit, *_ = CROPS[p["crop"]]
-    reserve = (cost+unit-1)//unit
+    unit = p.get("unit", unit)
+    reserve = ceil(p.get("cost", cost)/unit)
     if "units" in p:
         left = p["units"]
     else:
         # Old fields tracked stolen coins. Keep at least their unsold value.
         old = {"萝卜":10, "番茄":38, "玉米":85, "南瓜":160}[p["crop"]]
-        left = max(12 + int(p["id"], 16)%9, (old-p.get("taken", 0)+unit-1)//unit)
+        left = max(12 + int(p["id"], 16)%9, ceil((old-p.get("taken", 0))/unit))
         if p.get("taken"):
             return left, 0
     return left, max(0, left-reserve)
@@ -432,10 +454,13 @@ def food_bonus(battle, positions):
     return min(15, hits*3//2)
 
 
-def add_crop(f, crop, count):
+def add_crop(f, p, count):
+    crop = p["crop"]
+    value = count*p.get("unit", CROPS[crop][1])
     item = f.setdefault("basket", {}).setdefault(crop, {"count": 0, "value": 0})
     item["count"] += count
-    item["value"] += count*CROPS[crop][1]
+    item["value"] += value
+    return value
 
 
 def settle(db, uid, f, now, cheers=0):
@@ -465,7 +490,7 @@ def settle(db, uid, f, now, cheers=0):
                 if available:
                     count = min(available, secrets.choice((1, 2, 3)))
                     p["units"] = left-count
-                    add_crop(f, p["crop"], count)
+                    add_crop(f, p, count)
                     result += f'{p["crop"]} × {count} 已放入菜篮。'
                     defense += f'，被偷走 {count} 个{p["crop"]}'
                 else:
@@ -607,6 +632,7 @@ def play(db, uid, move, now):
         price = CROPS[move.crop][0]
         spend(f, price)
         f["plots"][move.plot] = dict(crop=move.crop, id=secrets.token_hex(8),
+                                     cost=price, unit=CROPS[move.crop][1],
                                      factor=SOILS[f["soils"][move.plot]]["factor"],
                                      attempts=[])
     elif a == "water":
@@ -615,8 +641,7 @@ def play(db, uid, move, now):
     elif a in ("sell", "harvest"):
         require(ripe(p, now), "还没成熟")
         count = stock(p)[0]
-        value = CROPS[p["crop"]][1]*count
-        add_crop(f, p["crop"], count)
+        value = add_crop(f, p, count)
         f["plots"][move.plot] = {}
         msg = f'{p["crop"]} × {count} 已收入菜篮，卖出后获得 {value} 金币'
     elif a == "feed":

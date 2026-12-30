@@ -364,7 +364,7 @@ export default function Farm(){
     {!cleaning&&panel&&(panel==="rules"||data?.boards)&&<FarmInfo panel={panel} select={setPanel} boards={data?.boards}>
       <section className="ff-manual">
       <h3>种植与卖菜</h3>
-      <p>开垦土地，选种后点地播种，再浇水。普通土地每茬随机产出 12～20 个，高级土地按播种时的倍率增产，成熟后点地收获。收获和偷来的菜都进菜篮，手动卖出才有金币。</p>
+      <p>开垦土地，选种后点地播种，再浇水。普通土地每茬随机产出 12～20 个，高级土地按播种时的倍率增产，成熟后点地收获。收获和偷来的菜都进菜篮，手动卖出才有金币。番茄和南瓜按半金币精确结算。</p>
       {data?.crops&&<table><thead><tr><th>作物</th><th>种价</th><th>单价</th><th>保底</th><th>成熟时间</th></tr></thead>
         <tbody>{Object.entries(data.crops).map(([name,[cost,value,time]])=><tr key={name}>
           <td>{icon(name)} {name}</td><td>{cost} 金</td><td>{value} 金</td><td>{Math.ceil(cost/value)} 个</td><td>{time/3600} 小时</td>

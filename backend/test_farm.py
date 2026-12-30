@@ -5,7 +5,7 @@ from unittest.mock import patch
 from farm import CROPS, stock, open_season, DAY, HTTPException, Move, growth, play, pet, lifespan, load, save
 
 
-RADISH = 6*3600
+RADISH = 3*3600
 
 
 class FarmTest(unittest.TestCase):
@@ -87,6 +87,7 @@ class FarmTest(unittest.TestCase):
             previous, rate = 0, float("inf")
             for crop,(cost,unit,seconds,_) in CROPS.items():
                 self.assertGreaterEqual(seconds, RADISH)
+                self.assertLessEqual(seconds, 6*3600)
                 net = unit*count-cost
                 self.assertGreater(net, previous)
                 self.assertLess(net/seconds, rate)
@@ -204,7 +205,7 @@ class FarmTest(unittest.TestCase):
         self.db.executescript("INSERT INTO users VALUES(3,'C')")
         self.act(3,"adopt")
         self.act(3,"weed",target=2)
-        self.assertEqual(load(self.db,2)["plots"][0]["ready"],self.now+14*3600*.8)
+        self.assertEqual(load(self.db,2)["plots"][0]["ready"],self.now+4*3600*.8)
         self.act(2,"feed")
         self.now += DAY
         self.assertEqual(self.act(1,"feed_friend",target=2)["me"]["coins"],92)
@@ -360,19 +361,41 @@ class FarmTest(unittest.TestCase):
         self.assertEqual(watered["coins"],85)
         self.now += RADISH+1
         changed = self.act(1, "replace", crop="番茄", previous=p["id"])["me"]
-        self.assertEqual(changed["coins"],73)
+        self.assertEqual(changed["coins"],78)
         self.assertNotIn("ready",changed["plots"][0])
-        self.assertEqual(self.act(1,"water")["me"]["plots"][0]["ready"],self.now+14*3600)
+        self.assertEqual(self.act(1,"water")["me"]["plots"][0]["ready"],self.now+4*3600)
         with self.assertRaises(HTTPException):
             self.act(1, "replace", crop="南瓜", previous=p["id"])
-        self.assertEqual(load(self.db,1)["coins"],73)
+        self.assertEqual(load(self.db,1)["coins"],78)
+
+    def test_shorter_season(self):
+        from farm import shorten_existing_crops
+        with self.db:
+            f = load(self.db,1)
+            f["plots"][0] = dict(crop="南瓜",id="abc",ready=self.now+24*3600,units=13)
+            save(self.db,1,f)
+            for _ in range(2):
+                shorten_existing_crops(self.db,self.now)
+        self.assertEqual(load(self.db,1)["plots"][0]["ready"],self.now+3*3600)
+        self.now += 3*3600
+        self.assertEqual(self.act(1,"harvest")["me"]["basket"]["南瓜"]["value"],143)
+        self.act(1,"sow",crop="南瓜")
+        with patch("farm.secrets.choice", return_value=13):
+            self.act(1,"water")
+        self.now += 6*3600
+        self.act(1,"harvest")
+        self.assertEqual(self.act(1,"sell_basket")["me"]["coins"],100-11+143+45.5)
 
     def test_sow_rollback(self):
+        with self.db:
+            f = load(self.db,1)
+            f["coins"] = 60
+            save(self.db,1,f)
         self.act(1,"open_sow",crop="南瓜")
         with self.assertRaises(HTTPException):
             self.act(1,"open_sow",plot=1,crop="南瓜")
         f=load(self.db,1)
-        self.assertEqual(f["coins"],50)
+        self.assertEqual(f["coins"],39)
         self.assertIsNone(f["plots"][1])
 
     def test_first_meal(self):
