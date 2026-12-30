@@ -196,7 +196,7 @@ function Machine({profile}) {
     current.current = next;
     if(next.result==="won")void save(board.level);
     const full=frames.some(f=>f.boxes.some(b=>b?.count===3));
-    play(next.result || (full?"box":next.fallen.size>board.fallen.size?"fall":"twist"));
+    play(next.result || (full?"box":next.fallen.size>board.fallen.size?"fall":"twist"),streak.current.count);
     const rescued=board.idle.length===capacity-1&&full;
     const cleared=board.idle.length>0&&!next.idle.length;
     if(rescued||cleared)praise({id:next.removed.size,text:rescued&&cleared?"极限翻盘，闲置区全清！":
@@ -257,9 +257,7 @@ function Machine({profile}) {
         <button aria-label="重新开始" onClick={()=>!pending.current && setPanel("restart")}><ReloadOutlined /></button>
       </nav>
       <div className="bolt-status">
-        <b>第 {game.level} 关</b>{combo ? <strong key={combo.count} className="bolt-combo">
-          {combo.count>=10?"势不可挡":combo.count>=5?"手速惊人":"漂亮"} · {combo.count} 连击
-        </strong> : <span>{levelSpec(game.level).name}</span>}
+        <b>第 {game.level} 关</b><span>{levelSpec(game.level).name}</span>
         <progress value={game.removed.size} max={game.paint.length} />
         <span>剩余 {left} 颗</span>
       </div>
@@ -276,6 +274,9 @@ function Machine({profile}) {
       <Board key={game.level} game={game} panel={panel} remove={remove} />
       <p role="status">{danger ? "只剩 1 个空位，优先拆盒子对应的颜色" : "点击露出的螺丝 · 同色装满 3 颗自动换盒"}</p>
     </section>
+    {combo&&!panel&&<div className="bolt-combo" role="status" key={"combo-"+combo.count}>
+      <strong>{combo.count}</strong> 连击 · {combo.count>=10?"势不可挡":combo.count>=5?"手速惊人":"漂亮"}
+    </div>}
     {cheer&&<div role="status" className="bolt-cheer" key={cheer.id}>★ {cheer.text}</div>}
     {panel && <div className="bolt-overlay">
       {panel==="levels"?<Levels game={game} saved={saved} choose={reset}

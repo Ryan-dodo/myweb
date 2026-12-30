@@ -36,14 +36,21 @@ export function useGameAudio(game){
       if(audio.state!=="running")audio.resume().catch(()=>{});
     }catch{/* Embedded browsers may disable Web Audio. */}
   },[enabled]);
-  const play=useCallback(name=>{
+  const play=useCallback((name,combo=1)=>{
     const audio=ctx.current, parts=effects[name]||effects[farm[name]];
     if(!audio||!parts||document.hidden)return;
     try{
       const now=audio.currentTime;
       if(now-last.current<.055&&!["won","lost","box"].includes(name))return;
       last.current=now;
-      for(const [from,to,length,volume,delay=0,type="sine"] of parts){
+      let tones=parts;
+      if(combo>=2 && name!=="lost" && name!=="won"){
+        // A rising chirp over the mechanical click. Alternate at the ceiling.
+        const step=combo<=10 ? combo-2 : 8-combo%2;
+        const hz=600*2**(step/8);
+        tones=[...parts,[hz*.86,hz,.15,.052,.025]];
+      }
+      for(const [from,to,length,volume,delay=0,type="sine"] of tones){
         const source=audio.createOscillator(),gain=audio.createGain(),at=now+delay;
         source.type=type;
         source.frequency.setValueAtTime(from,at);

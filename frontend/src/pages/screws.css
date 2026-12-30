@@ -131,8 +131,20 @@
   .bolt-machine nav button{width:36px}
   .bolt-machine h1{font-size:18px;letter-spacing:0}
 }
-.bolt-combo{color:#ffe187;text-shadow:0 0 9px #ff9c3366;white-space:nowrap}
+.bolt-combo{
+  position:fixed;top:max(env(safe-area-inset-top,0px),calc(26% - 76px));left:50%;
+  transform:translateX(-50%);z-index:70;pointer-events:none;white-space:nowrap;
+  display:flex;align-items:center;gap:8px;padding:4px 17px;border-radius:16px;
+  background:linear-gradient(125deg,#143551,#145663);border:2px solid #74ffe2;
+  box-shadow:0 4px 16px #041b38aa;color:#fff;font-size:18px;font-weight:900;line-height:1.2;
+}
+.bolt-combo strong{font-size:30px;color:#ffe078;font-style:italic;text-shadow:0 2px #854c21}
 @media(prefers-reduced-motion:no-preference){
-  .bolt-combo{animation:bolt-pop-in .22s ease-out}
-  @keyframes bolt-pop-in{0%{transform:scale(.86)}55%{transform:scale(1.14)}}
+  .bolt-combo{animation:bolt-pop-in 1s ease-out both}
+  @keyframes bolt-pop-in{
+    0%{transform:translateX(-50%) scale(.88)}
+    12%{transform:translateX(-50%) scale(1.12)}
+    25%,78%{transform:translateX(-50%);opacity:1}
+    100%{transform:translate(-50%,-10px);opacity:0}
+  }
 }
