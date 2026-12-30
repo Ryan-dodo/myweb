@@ -44,19 +44,45 @@ function Dog({stage="幼年",dog=0}){
   </svg>;
 }
 
-function Boards({boards}){
-  const [tab,select]=useState("coins");
-  const labels={coins:"玩家财富榜",level:"灵宠等级榜",bond:"亲密度榜"};
-  return <details className="ff-card ff-soils ff-boards">
-    <summary>🏆 农场排行榜 · {boards.date}</summary>
-    <p>北京时间每天首次进入农场时更新，展示前 20 名玩家。财富按持有金币统计，同分并列。</p>
-    <div className="ff-row">{Object.entries(labels).map(([key,title])=>
-      <button key={key} aria-pressed={tab===key} onClick={()=>select(key)}>{title}</button>)}</div>
+const guides={rules:"农场规则",coins:"财富榜",level:"等级榜",bond:"亲密度榜"};
+
+function FarmInfo({panel,select,boards,children}){
+  const ref=useRef(null);
+  useEffect(()=>{
+    const dialog=ref.current;
+    const farm=dialog.closest(".ff");
+    const previous=farm.style.overflow;
+    farm.style.overflow="hidden";
+    dialog.showModal();
+    return ()=>{dialog.close();farm.style.overflow=previous;};
+  },[]);
+  return <dialog className="ff-card ff-guide" ref={ref} aria-label={guides[panel]}
+    onCancel={()=>select(null)} onClick={e=>{if(e.target===e.currentTarget)select(null);}}>
+    <div>
+      <div className="ff-row"><h2>{panel==="rules"?"农场规则":"农场排行榜"}</h2>
+        <button aria-label="关闭" onClick={()=>select(null)}>×</button></div>
+      {boards&&<GuideButtons panel={panel} select={select}/>}
+      <div key={panel} className="ff-guide-body">
+        {panel==="rules"?children:<Boards boards={boards} tab={panel}/>}
+      </div>
+    </div>
+  </dialog>;
+}
+
+function GuideButtons({panel,select}){
+  return <div className="ff-guides">{Object.entries(guides).map(([key,label])=>
+    <button key={key} aria-pressed={panel===key} onClick={()=>select(key)}>{label}</button>)}</div>;
+}
+
+function Boards({boards,tab}){
+  return <div className="ff-boards">
+    <p>{boards.date} · 每日首次进入时更新前 20 名，同分并列。</p>
+    <div className="ff-row"><strong>排名 · 玩家</strong><strong>{{coins:"持有金币",level:"灵宠等级",bond:"灵宠亲密度"}[tab]}</strong></div>
     <ol>{boards[tab].map(({name,value},i,rows)=>{
       const rank=rows.findIndex(row=>row.value===value)+1;
       return <li key={i}><b>{rank}</b><span>{name}</span><strong>{tab==="level"?"Lv.":""}{value}{tab==="coins"?" 金":tab==="bond"?" ♥":""}</strong></li>;
     })}</ol>
-  </details>;
+  </div>;
 }
 
 function Battle({fight,pet,offset,run,busy,note}){
@@ -187,7 +213,7 @@ function Puppy({me,visit,now,run,busy}){
 export default function Farm(){
   const [interact,showPet]=useState(false);
   const [pick,select]=useState(0),[changing,change]=useState(false);
-  const [manual,setManual]=useState(false);
+  const [panel,setPanel]=useState(null);
   const [data,setData]=useState(null), [notice,notify]=useState(null), [busy,setBusy]=useState(false);
   const note=notice?.text;
   useEffect(()=>{
@@ -235,7 +261,7 @@ export default function Farm(){
       if(!background)arm(false);
       if(action==="read_updates")setHistory(false);
       if(action==="switch")change(false);
-      if(action==="visit"||action==="view"){showPet(false);setManual(false);change(false)}
+      if(action==="visit"||action==="view"){showPet(false);change(false)}
       return d;
     }catch(e){if(!controller.signal.aborted)notify({text:e instanceof SyntaxError?"农场暂时不可用":e.message,error:true});}
     finally{
@@ -294,11 +320,13 @@ export default function Farm(){
     <div className="ff-tools">
       {me&&!visit&&data.reward>0&&<button disabled={busy||me.day===me.signed} onClick={()=>run("checkin")}>
         {me.day===me.signed?"已签到":"签到 +"+data.reward}<small>连签 {me.streak??0} 天</small></button>}
-      <button aria-expanded={manual} onClick={()=>{showPet(false);change(false);setManual(!manual);}}>农场手册</button>
-      {me&&!visit&&<button disabled={busy} aria-expanded={changing} onClick={()=>{showPet(false);setManual(false);select(pet.dog??0);change(!changing);}}>换灵宠</button>}
+      {me&&!visit&&<button disabled={busy} aria-expanded={changing} onClick={()=>{showPet(false);select(pet.dog??0);change(!changing);}}>换灵宠</button>}
       {me&&!visit&&news.length>0&&<button onClick={()=>{setClosed(false);setHistory(true);}}>更新记录</button>}
     </div>
-    {manual&&<section className="ff-card ff-manual">
+    {data?.boards?<GuideButtons panel={panel} select={setPanel}/>:
+      <div className="ff-guides"><button onClick={()=>setPanel("rules")}>农场规则</button></div>}
+    {panel&&(panel==="rules"||data?.boards)&&<FarmInfo panel={panel} select={setPanel} boards={data?.boards}>
+      <section className="ff-manual">
       <h3>种植与卖菜</h3>
       <p>开垦土地，选种后点地播种，再浇水。普通土地每茬随机产出 12～20 个，高级土地按播种时的倍率增产，成熟后点地收获。收获和偷来的菜都进菜篮，手动卖出才有金币。</p>
       {data?.crops&&<table><thead><tr><th>作物</th><th>种价</th><th>单价</th><th>保底</th><th>成熟时间</th></tr></thead>
@@ -318,12 +346,12 @@ export default function Farm(){
       <h3>灵宠对决</h3>
       <p>主动对决每天限 10 次，防守不占次数。不限余额，双方各暂扣 5 金币，胜者获得 10 金币。仅主动对决可使余额为负，购买仍需足额金币。</p>
       <p>等级差决定基础胜率。左右拖动小狗接食物，每个增加 1.5 个百分点，合计向下取整，单场最多增加 15 个百分点。</p>
-      <button onClick={()=>setManual(false)}>收起手册</button>
-    </section>}
+      </section>
+    </FarmInfo>}
     {data?.gift&&!me&&<div className="ff-gift"><b>🎁 新手大礼包</b> 888 金币 · 小狗直升 6 级</div>}
     <section className="ff-sky">
       {petMenu?<button className="ff-friend" aria-expanded={interact} onClick={()=>{
-        setManual(false);change(false);showPet(!interact);
+        change(false);showPet(!interact);
       }}>
         <Dog key={me.social.pats} stage={pet.stage} dog={pet.dog}/>
         <span>{interact?"收起互动":visit?"串门与互助":"摸摸我"} {pet.bond>0?"♥ "+pet.bond:""}</span>
@@ -420,7 +448,6 @@ export default function Farm(){
         {visit?.npc&&<p>老爷爷每天喂边牧，轮流收菜补种。他只守自己的田，不去别人家偷菜。</p>}
         {visit?<p>每块地每天只能尝试一次，成功拿 1～3 个，保底收成不能偷。</p>:armed&&<p>点地播种，再点「浇水」。覆盖已有作物前需要确认。</p>}
       </section>
-      {data.boards&&<Boards boards={data.boards}/>}
       <section className="ff-card"><div className="ff-row"><h3>邻居农场</h3><small>主动对决 {me.used} / {data.limit}</small></div>
         {!data.neighbors.length&&<p>暂时没有邻居，等朋友领取灵宠后就能来串门了。</p>}
         {neighbors.filter(n=>!n.inactive).map(neighbor)}
