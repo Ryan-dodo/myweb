@@ -21,6 +21,38 @@ class FarmTest(unittest.TestCase):
         with self.db:
             return play(self.db, uid, Move(action=action, **args), self.now)
 
+    def test_soil_upgrades(self):
+        self.act(1,"open_sow",crop="萝卜")
+        with self.db:
+            f = load(self.db,1)
+            f.pop("soils")
+            f["coins"] = 40000
+            save(self.db,1,f)
+        with self.assertRaises(HTTPException):
+            self.act(1,"upgrade_soil",soil=0)
+        for i in range(1,8):
+            self.act(1,"open",plot=i)
+        before = load(self.db,1)["coins"]
+        for level in range(3):
+            self.act(1,"upgrade_soil",soil=level)
+            with self.assertRaises(HTTPException):
+                self.act(1,"upgrade_soil",soil=level)
+        with self.assertRaises(HTTPException):
+            self.act(1,"upgrade_soil",soil=3)
+        self.assertEqual(load(self.db,1)["coins"],before-21000)
+        self.assertIn(self.act(1,"water")["me"]["plots"][0]["stock"][0],range(12,21))
+        self.now += RADISH
+        self.act(1,"harvest")
+        self.act(1,"sow",crop="萝卜")
+        self.act(2,"water_friend",target=1)
+        self.now += RADISH
+        visit = self.act(2,"view",target=1)["visit"]
+        self.assertEqual(visit["soils"][:2],[3,0])
+        count, available = visit["plots"][0]["stock"]
+        self.assertIn(count,range(96,161,8))
+        self.assertEqual(available,count-3)
+        self.assertEqual(self.act(1,"harvest")["me"]["soils"][0],3)
+
     def test_crop_balance(self):
         for count in range(12,21):
             previous, rate = 0, float("inf")

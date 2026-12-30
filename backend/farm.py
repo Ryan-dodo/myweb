@@ -18,6 +18,12 @@ CHECKIN = 20
 LIMIT = 10
 STAKE = 5
 LAND = [10, 30, 80, 180, 400, 850, 1800, 3800, 8000]
+SOILS = [
+    dict(name="普通土地", factor=1, cost=0, fields=1),
+    dict(name="黑土地", factor=2, cost=1000, fields=4),
+    dict(name="银土地", factor=4, cost=4000, fields=6),
+    dict(name="金土地", factor=8, cost=16000, fields=8),
+]
 CST = timezone(timedelta(hours=8))
 # Seed price, unit sale value, grow time in seconds, artwork
 CROPS = {
@@ -74,6 +80,7 @@ class Move(BaseModel):
     dog: int = Field(0, ge=0, le=4, strict=True)
     crop: str = ""
     seen: int = Field(0, ge=0)
+    soil: int | None = Field(None, ge=0, lt=len(SOILS), strict=True)
     previous: str = ""
     token: str = ""
     positions: list[int] = Field(default_factory=list, max_length=11)
@@ -98,6 +105,7 @@ def lifespan(start):
 
 
 def upgrade(f):
+    f.setdefault("soils", [0]*len(LAND))
     f.setdefault("dog", 0)
     f.setdefault("birth", f["fed"]-f["xp"])
     f["plots"].extend([None]*(len(LAND)-len(f["plots"])))
@@ -167,7 +175,7 @@ def tend_grandpa(db, now):
 
 
 def water(p, now):
-    p.update(ready=now+CROPS[p["crop"]][2], units=secrets.choice(range(12, 21)))
+    p.update(ready=now+CROPS[p["crop"]][2], units=secrets.choice(range(12, 21))*p.get("factor", 1))
 
 
 def can_weed(p, now):
@@ -444,6 +452,7 @@ def play(db, uid, move, now):
             f.update(coins=888,xp=lifespan(now)*25/9801)
     else:
         require(a != "adopt", "已领取过灵宠")
+    f.setdefault("soils", [0]*len(LAND))
     # Reuse the daily reset bucket. A relative rank breaks ties without
     # storing login timestamps or a history of farm visits.
     entering = a == "adopt" or (a == "view" and move.entering) or f["day"] != day
@@ -497,7 +506,19 @@ def play(db, uid, move, now):
                 "请留足购买种子的金币")
         spend(f, cost)
         p = f["plots"][move.plot] = {}
-    if a in ("sow", "open_sow", "replace", "plant"):
+    if a == "upgrade_soil":
+        level = f["soils"][move.plot]
+        require(p is not None, "请先开垦土地")
+        require(move.soil == level, "土地已变化，请刷新")
+        require(level+1 < len(SOILS), "已是最高等级")
+        tier = SOILS[level+1]
+        require(len(LAND)-f["plots"].count(None) >= tier["fields"], "开垦数量不足")
+        require(f["coins"] >= tier["cost"] + min(c[0] for c in CROPS.values()),
+                "升级后需留足购买种子的金币")
+        spend(f, tier["cost"])
+        f["soils"][move.plot] += 1
+        msg = f'第 {move.plot+1} 块已升级为{tier["name"]}，下次播种产量 ×{tier["factor"]}'
+    elif a in ("sow", "open_sow", "replace", "plant"):
         require(move.crop in CROPS, "请选择有效种子")
         if a == "replace":
             require(p and p["id"] == move.previous, "原作物已变化，请刷新后再试")
@@ -506,6 +527,7 @@ def play(db, uid, move, now):
         price = CROPS[move.crop][0]
         spend(f, price)
         f["plots"][move.plot] = dict(crop=move.crop, id=secrets.token_hex(8),
+                                     factor=SOILS[f["soils"][move.plot]]["factor"],
                                      attempts=[])
     elif a == "water":
         require(p and "ready" not in p, "无需浇水")
@@ -583,7 +605,7 @@ def play(db, uid, move, now):
             sort_key = (2 if item["inactive"] else 0, -bucket, -rank, key)
         ranked.append((sort_key, item))
         if key == move.target:
-            visit = dict(**item, help=help_options(other,now), guest=other.get("guest"), plots=[dict(crop=q["crop"], ready=q.get("ready"),
+            visit = dict(**item, soils=other["soils"], help=help_options(other,now), guest=other.get("guest"), plots=[dict(crop=q["crop"], ready=q.get("ready"),
                          stock=stock(q) if ripe(q, now) else None, tried=i in tried, can=eligible(q, now, tried, i)) if q else q for i,q in enumerate(other["plots"])])
     if entering:
         f["entry_rank"] = highest + 1
@@ -595,7 +617,7 @@ def play(db, uid, move, now):
     f.pop("entry_rank", None)
     neighbors = [item for _,item in sorted(ranked)]
     return dict(now=now, me=dict(**f, pet=pet(f, now)), neighbors=neighbors,
-                visit=visit, message=msg, reward=reward, crops=CROPS, prices=LAND, limit=LIMIT)
+                visit=visit, message=msg, reward=reward, crops=CROPS, prices=LAND, soils=SOILS, limit=LIMIT)
 
 
 @router.post("/api/farm")

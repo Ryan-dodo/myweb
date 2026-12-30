@@ -78,7 +78,7 @@
 .ff .ff-tools button:disabled{color:#b5c9bb}
 .ff .ff-manual{margin:0 0 12px}
 .ff-manual h3:not(:first-child){border-top:1px solid #dedcc5;padding-top:12px}
-.ff-manual table{width:100%;font-size:13px;border-collapse:collapse;text-align:right;margin-bottom:12px}
+.ff-soils table,.ff-manual table{width:100%;font-size:13px;border-collapse:collapse;text-align:right;margin-bottom:12px}
 .ff-manual :is(th,td){padding:5px 2px}
 .ff-manual :is(th,td):first-child{text-align:left}
 .ff-manual thead,.ff-manual tr:nth-child(even){background:#eeefd8}
@@ -130,3 +130,13 @@
 .ff-puppy button:disabled{color:#605d47;background:#e8e3cb}
 @media(prefers-reduced-motion:reduce){.ff-sky .ff-dog{animation:none}}
 .ff-puppy button.ff-saved:disabled{background:#d3edb7;color:#205532}
+
+.ff-grid button[data-soil="1"]{background:repeating-linear-gradient(165deg,#433129 0 9px,#352723 9px 16px)}
+.ff-grid button[data-soil="2"]{background:repeating-linear-gradient(165deg,#bbcbd6 0 9px,#96abba 9px 16px)}
+.ff-grid button[data-soil="3"]{background:repeating-linear-gradient(165deg,#ffcd54 0 9px,#e8a335 9px 16px)}
+.ff-grid em{display:table;margin:auto;background:#251b18de;color:white;font:700 11px/1.6 system-ui;padding:0 5px;border-radius:5px}
+.ff-soils summary{cursor:pointer;font-weight:700;font-size:14px}
+.ff-soils .ff-row{border-top:1px solid #78633238;padding:8px 0;font-size:13px}
+.ff-soils small{display:block}
+.ff-soils button{padding:7px 9px;font-size:12px}
+.ff-soils button:disabled{color:#455443;background:#e6ebdb}

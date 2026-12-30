@@ -285,7 +285,7 @@ export default function Farm(){
     </div>
     {manual&&<section className="ff-card ff-manual">
       <h3>种植与卖菜</h3>
-      <p>开垦土地，选种后点地播种，再浇水。每茬随机产出 12～20 个，成熟后点地收获。收获和偷来的菜都进菜篮，手动卖出才有金币。</p>
+      <p>开垦土地，选种后点地播种，再浇水。普通土地每茬随机产出 12～20 个，高级土地按播种时的倍率增产，成熟后点地收获。收获和偷来的菜都进菜篮，手动卖出才有金币。</p>
       {data?.crops&&<table><thead><tr><th>作物</th><th>种价</th><th>单价</th><th>保底</th><th>成熟时间</th></tr></thead>
         <tbody>{Object.entries(data.crops).map(([name,[cost,value,time]])=><tr key={name}>
           <td>{icon(name)} {name}</td><td>{cost} 金</td><td>{value} 金</td><td>{Math.ceil(cost/value)} 个</td><td>{time/3600} 小时</td>
@@ -346,11 +346,13 @@ export default function Farm(){
       <div className="ff-pasture">
         <div className="ff-grid">{(visit||me).plots.map((p,i)=>{
           const name=p?.crop, mature=p?.ready&&now>=p.ready;
+          const level=(visit||me).soils?.[i]??0;
+          const soil=data.soils?.[level];
           const sow=armed&&!visit;
           const cost=data.crops[seed][0];
           const action=sow?(!p?"open_sow":name?"replace":"sow"):!p?"open":!name?"sow":!p.ready?"water":mature?"harvest":null;
           const text=sow&&(p||i===next)?(!p?"开垦并种 · "+((data.prices?.[opened]??10)+cost)+" 金":name?"换种"+seed:"种"+seed):!p?i===next?"开垦 · "+(data.prices?.[opened]??10)+" 金":"第 "+(i+1)+" 块":!name?"种"+seed:!p.ready?name+" · 浇水":mature?"收获"+name:name+" "+duration(p.ready-now);
-          return <button key={i} className={(!p?i===next&&!visit?"wild next ":"wild ":"")+(mature?"ripe":"")} disabled={busy||(visit?!p?.can:!action||(!p&&i!==next))}
+          return <button key={i} data-soil={level} className={(!p?i===next&&!visit?"wild next ":"wild ":"")+(mature?"ripe":"")} disabled={busy||(visit?!p?.can:!action||(!p&&i!==next))}
             onClick={()=>{
               if(visit)return run("steal",{plot:i,target:visit.id});
               if(action==="replace"&&!window.confirm("确认覆盖第 "+(i+1)+" 块地的"+name+"？原作物和收成将丢失，消耗 "+cost+" 金币改种"+seed+"，需另行浇水。")){
@@ -359,12 +361,34 @@ export default function Farm(){
               }
               run(action,{plot:i,crop:seed,previous:p?.id});
             }}>
+            {level>0&&<em>{soil.name} ×{soil.factor}</em>}
             <span>{!p?i===next&&!visit?"⛏️":"🌿":!name?"🌰":mature?icon(name):!p.ready?"💧":"🌱"}</span>
             <b>{visit?(p?.tried?"今日已试":p?.can?"偷"+name:mature?"不可偷":name||"空地"):text}</b>
             {mature&&p.stock&&<small>剩 {p.stock[0]} · {p.stock[1]?"可偷 "+p.stock[1]:"已保护"}</small>}
           </button>;
         })}</div>
       </div>
+      {!visit&&data.soils&&<details className="ff-card ff-soils">
+        <summary>土地升级 · 下茬产能相当于 {plots.reduce((sum,p,i)=>sum+(p?data.soils[me.soils[i]].factor:0),0)} 块普通地</summary>
+        <p>逐级升级，永久保留。下次播种起增产，种价、成熟时间和偷菜数量不变。升级后至少留 5 金买种子。</p>
+        <table><thead><tr><th>土地</th><th>需开垦</th><th>升级费</th><th>每茬产量</th></tr></thead>
+          <tbody>{data.soils.map(s=><tr key={s.name}><td>{s.name}</td><td>{s.fields} 块</td><td>{s.cost} 金</td><td>{12*s.factor}～{20*s.factor}</td></tr>)}</tbody>
+        </table>
+        {plots.map((p,i)=>{
+          if(!p)return null;
+          const level=me.soils[i], current=data.soils[level], nextSoil=data.soils[level+1];
+          const locked=nextSoil&&opened<nextSoil.fields;
+          const missing=nextSoil&&nextSoil.cost+5-me.coins;
+          return <div key={i} className="ff-row">
+            <strong>{i+1} 号 · {current.name} ×{current.factor}
+              {p.crop&&(p.factor||1)!==current.factor&&<small>本茬仍为 ×{p.factor||1}</small>}</strong>
+            {nextSoil?<button disabled={busy||locked||missing>0} onClick={()=>{
+              if(window.confirm(`花费 ${nextSoil.cost} 金币，将第 ${i+1} 块升级为${nextSoil.name}？下次播种起产量 ×${nextSoil.factor}。`))
+                run("upgrade_soil",{plot:i,soil:level});
+            }}>{locked?"再开垦 "+(nextSoil.fields-opened)+" 块":missing>0?"还差 "+missing+" 金":"升"+nextSoil.name+" · "+nextSoil.cost+" 金"}</button>:<b>已满级</b>}
+          </div>;
+        })}
+      </details>}
       {!visit&&Object.keys(me.basket||{}).length>0&&<div className="ff-row ff-basket">
         <strong>🧺 菜篮 · {Object.entries(me.basket).map(([crop,item])=>crop+" × "+item.count).join("、")}</strong>
         <button disabled={busy} onClick={()=>run("sell_basket")}>
