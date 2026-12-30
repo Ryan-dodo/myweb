@@ -482,7 +482,7 @@ export default function Farm(){
         {!visit&&<div className="ff-shop">{Object.entries(data.crops).map(([name,[cost,,time]])=>
           <button key={name} disabled={busy} aria-pressed={armed&&seed===name} onClick={()=>{choose(name);arm(true);}}>{icon(name)} {name}<br/><small>{cost} 金 · {time/3600}时</small></button>)}</div>}
         {armed&&!visit&&<button onClick={()=>arm(false)}>取消选种</button>}
-        {visit?.npc&&<p>老爷爷每天喂边牧，轮流收菜补种。他只守自己的田，不去别人家偷菜。</p>}
+        {visit?.npc&&<p>老爷爷每 20 分钟轮熟一块地，通常有 3～4 块成熟。每块地每天限试一次，补种不会重置次数。</p>}
         {visit?<p>每块地每天只能尝试一次，成功拿 1～3 个，保底收成不能偷。</p>:armed&&<p>点地播种，再点「浇水」。覆盖已有作物前需要确认。</p>}
       </section>
       <section className="ff-card"><div className="ff-row"><h3>邻居农场</h3><small>主动对决 {me.used} / {data.limit}</small></div>

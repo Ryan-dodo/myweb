@@ -401,6 +401,41 @@ class FarmTest(unittest.TestCase):
         self.assertEqual(me["coins"],100)
 
     @patch("farm.secrets.randbelow", return_value=0)
+    def test_grandpa_rotation(self, _):
+        from farm import NPC, NPC_CYCLE, tend_grandpa, ripe, stock
+        with self.db:
+            for t in range(self.now,self.now+NPC_CYCLE*2,30):
+                tend_grandpa(self.db,t)
+                npc = load(self.db,NPC)
+                mature = [p for p in npc["plots"] if ripe(p,t)]
+                self.assertIn(len(mature),range(3,6))
+                self.assertTrue(all(stock(p)[1] for p in mature))
+                for p in npc["plots"]:
+                    if not ripe(p,t) and not p.get("weeded"):
+                        delta = (p["ready"]-t)*.2
+                        p["ready"] -= delta
+                        p["hold"] += delta
+                        p["weeded"] = True
+                save(self.db,NPC,npc)
+        self.now += 90*DAY
+        plots = self.act(1,"view",target=NPC)["visit"]["plots"]
+        self.assertIn(sum(p["can"] for p in plots), (3,4))
+
+    @patch("farm.secrets.randbelow", return_value=0)
+    def test_grandpa_restock(self, _):
+        from farm import NPC
+        with self.db:
+            npc = load(self.db,NPC)
+            npc["plots"][0]["units"] = 4
+            save(self.db,NPC,npc)
+        battle = self.act(1,"steal",target=NPC)["me"]["battle"]
+        self.now += 7
+        self.act(1,"finish",token=battle["token"])
+        self.assertFalse(self.act(1,"view",target=NPC)["visit"]["plots"][0]["can"])
+        self.assertTrue(self.act(2,"view",target=NPC)["visit"]["plots"][0]["can"])
+        self.assertNotEqual(load(self.db,NPC)["plots"][0]["id"],battle["id"])
+
+    @patch("farm.secrets.randbelow", return_value=0)
     def test_grandpa_harvest(self, _):
         from farm import NPC
         self.plant(0)

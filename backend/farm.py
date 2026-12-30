@@ -177,33 +177,46 @@ def load(db, uid):
     return upgrade(json.loads(row[0])) if row else None
 
 
+# One plot ripens every 20 minutes. A single weeding can advance ripening
+# by at most 20% of 116 minutes, keeping the mature window under five slots.
+NPC_STEP = 20*60
+NPC_HOLD = 64*60
+NPC_CYCLE = len(LAND)*NPC_STEP
+
+
 def tend_grandpa(db, now):
-    """Settle elapsed cycles in constant time, touching only the NPC farm."""
+    """Keep one staggered rotation regardless of offline time or crop type."""
     f = load(db, NPC)
     if not f:
-        f = dict(coins=100, birth=now, fed=now, xp=0, dog=1, plots=[])
-        # Stagger the fields so some are harvestable even on the first visit.
-        for i, crop in enumerate(("萝卜", "番茄", "玉米")*2 + ("萝卜", "番茄", "南瓜")):
-            seconds = CROPS[crop][2]
-            ready = now + (0, seconds*.5, seconds)[i//3]
-            f["plots"].append(dict(crop=crop, ready=ready, attempts=[],
-                                   id=secrets.token_hex(8), units=secrets.choice(range(12, 21)), hold=(i+2)*300))
-        save(db, NPC, f)
-        return
+        crops = ("萝卜", "番茄", "玉米")*2 + ("萝卜", "番茄", "南瓜")
+        f = dict(coins=100, birth=now, fed=now, xp=0, dog=1,
+                 plots=[dict(crop=crop) for crop in crops])
     changed = False
+    if not f.get("rotation"):
+        # Keep existing mature crop IDs first so pending raids can finish.
+        order = sorted(f["plots"], key=lambda p: not ripe(p, now))
+        for i, p in enumerate(order):
+            if "units" not in p or not ripe(p, now):
+                p.update(units=secrets.choice(range(12, 21)), id=secrets.token_hex(8))
+            p.pop("weeded", None)
+            p.pop("taken", None)
+            p.update(ready=now+(i-2)*NPC_STEP, hold=NPC_HOLD)
+        f["rotation"] = True
+        changed = True
     for p in f["plots"]:
-        price, value, seconds, _ = CROPS[p["crop"]]
+        price, value, _, _ = CROPS[p["crop"]]
         harvest = p["ready"]+p["hold"]
-        if now < harvest:
+        if now >= harvest:
+            rounds = 1+int((now-harvest)//NPC_CYCLE)
+            f["coins"] += (stock(p)[0]+16*(rounds-1))*value-rounds*price
+            p.pop("weeded", None)
+            p.update(ready=harvest+rounds*NPC_CYCLE-NPC_HOLD, hold=NPC_HOLD)
+        elif ripe(p, now) and not stock(p)[1]:
+            # Replace depleted produce without moving the next rotation.
+            f["coins"] += stock(p)[0]*value-price
+        else:
             continue
-        cycle = seconds+p["hold"]
-        rounds = 1+int((now-harvest)//cycle)
-        # Use the mean for offline cycles nobody could interact with.
-        f["coins"] += (stock(p)[0]+16*(rounds-1))*value-rounds*price
-        p.pop("taken", None)
-        p.pop("weeded", None)
-        p["units"] = secrets.choice(range(12, 21))
-        p.update(ready=p["ready"]+rounds*cycle, attempts=[], id=secrets.token_hex(8))
+        p.update(units=secrets.choice(range(12, 21)), id=secrets.token_hex(8))
         changed = True
     meals = min(max(0, f["coins"]//10), max(0, int((now-f["fed"])//DAY)))
     f["xp"] += meals*DAY
@@ -238,7 +251,7 @@ def stock(p):
 
 
 def ripe(p, now):
-    return p and 0 < p.get("ready", 0) <= now
+    return p and "ready" in p and p["ready"] <= now
 
 
 def eligible(p, now, tried, index):
@@ -347,6 +360,9 @@ def socialize(db, uid, f, move, now):
             msg = "浇水成功，获得 2 金币"
         elif a=="weed":
             p = next(p for p in other["plots"] if can_weed(p, now))
+            if target == NPC:
+                # Keep scheduled harvest fixed so repeated help cannot bunch plots.
+                p["hold"] += (p["ready"]-now)*.2
             p["ready"] = now+(p["ready"]-now)*.8
             p["weeded"] = True
             f["coins"] += 3
@@ -467,6 +483,8 @@ def settle(db, uid, f, now, cheers=0):
         record(other, when, visitor(db, uid)+" 与你对决，"+defense)
     f["outcome"] = dict(token=b["token"], won=won, text=("超时 · " if timeout else "")+result)
     save(db, b["target"], other)
+    if raid and won and b["target"] == NPC:
+        tend_grandpa(db, now)
     return result
 
 
