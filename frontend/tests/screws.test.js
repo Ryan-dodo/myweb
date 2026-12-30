@@ -65,7 +65,7 @@ test("pin stays fixed, occlusion follows the swing and release keeps momentum", 
 });
 
 test("deep layers stay unavailable until four and nine plates fall", () => {
-  let game = newGame(13);
+  let game = newGame(6);
   assert.equal(game.bolts.length,66);
   for (let n=0;n<=9;n++) {
     const visible = game.plates.filter(p=>p.reveal<=game.fallen.size);
@@ -98,15 +98,16 @@ test("a falling hub rebounds only against its own layer and clears the board",()
 
 test("two hinged pieces exchange motion without displacing either pin",()=>{
   const {plates}=newGame(13);
-  const hub=plates[21], rail=plates[19];
+  const hubIndex=plates.length-1, railIndex=plates.length-3;
+  const hub=plates[hubIndex], rail=plates[railIndex];
   const motions=[];
-  motions[21]=pendulum(hub,hub.bolts[2],0);
+  motions[hubIndex]=pendulum(hub,hub.bolts[2],0);
   planLayer(plates,motions,hub.layer,0);
-  const blocked=poseAt(hub,motions[21],250);
-  motions[19]=pendulum(rail,rail.bolts[0],0);
+  const blocked=poseAt(hub,motions[hubIndex],250);
+  motions[railIndex]=pendulum(rail,rail.bolts[0],0);
   planLayer(plates,motions,hub.layer,0);
-  assert(Math.abs(poseAt(hub,motions[21],250).angle-blocked.angle)>.05);
-  for (const i of [19,21]) {
+  assert(Math.abs(poseAt(hub,motions[hubIndex],250).angle-blocked.angle)>.05);
+  for (const i of [railIndex,hubIndex]) {
     const {track,pivot,dx,dy}=motions[i];
     for(const {x,y,angle} of track) {
       assert(Math.abs(x-dx*Math.cos(angle)+dy*Math.sin(angle)-pivot.x)<1e-6);
@@ -123,7 +124,7 @@ test("levels vary the top assembly and gradually grow within a bounded board",()
     assert.notDeepEqual(top,previous);
     previous=top;
     assert.equal(g.bolts.length,3*g.plates.length);
-    if(level<=25)assert.equal(g.plates.length,9+level);
+    if(level<=22)assert.equal(g.plates.length,16+level);
     assert(g.plates.length<=38);
     assert(g.bolts.every(b=>b.x>=12&&b.y>=12&&b.x<=348&&b.y<=348));
   }

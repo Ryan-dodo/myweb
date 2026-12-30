@@ -17,7 +17,7 @@ function hub(x,y,w,angle,kind,tint) {
 
 export function levelSpec(level) {
   const style=(level-1)%6;
-  const count=level<=13 ? 9+level : level<=25 ? 9+level : 35+(level-26)%4;
+  const count=level<=22 ? 16+level : 35+(level-23)%4;
   return {style,count,name:["风车","蜂巢","栈桥","星环","双塔","花瓣"][style]};
 }
 
