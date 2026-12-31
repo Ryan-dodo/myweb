@@ -1,5 +1,6 @@
 from fastapi.concurrency import run_in_threadpool
 import screws
+import shorts
 import zlib
 import board_image
 import board
@@ -552,3 +553,8 @@ def send_ai_message(request: Request, data: dict):
         raise HTTPException(502, "AI 服务暂时不可用，本次未扣字数") from None
     token = ai_chat.remember(uid,token,previous,message,reply)
     return JSONResponse(dict(success=True,message=reply,conversation=token),headers={"Cache-Control":"no-store"})
+
+
+@app.get("/api/shorts")
+def short_videos():
+    return shorts.recommendations()

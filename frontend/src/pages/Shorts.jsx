@@ -2,24 +2,10 @@ import {useEffect,useRef,useState} from "react";
 import BackButton from "../components/BackButton";
 import "./shorts.css";
 
-const picks={
-  BV1YW421X7Vd:"不开火的拌饭小菜",
-  BV1Zm22YJEEV:"村里的老人游乐园",
-  BV1nr22YsEBM:"猫房子里的地下城",
-  BV1a4421S77P:"邮政最后一公里",
-  BV1gS411P7DW:"给猫房子做个地下停车场",
-  BV1WR66YfEPH:"载人飞剑计划",
-  BV1eFrTYHE3o:"我捏了一年的泥巴",
-  BV19fctecEh3:"在 iPad 上滴墨水",
-  BV1AMPuePEgy:"画一画齐白石的虾",
-  BV1NkRBYcEKw:"这个汉堡是假的",
-  BV1KqZRYJEpz:"春日限定的童年美味",
-  BV1nqX6YsEtd:"用白砂糖做牛蛙",
-  BV1MeQSYsEtq:"打工机器人来到诊所",
-  BV1a473zLExH:"折纸直升机",
-};
-function shuffle(){
-  const ids=Object.keys(picks);
+// BV metadata from YifeiShi0076/bilibili_popular (weekly picks, 10–180s).
+import archive from "./shortArchive.json";
+
+function shuffle(ids){
   for(let i=ids.length-1;i>0;i--){
     const j=Math.floor(Math.random()*(i+1));
     [ids[i],ids[j]]=[ids[j],ids[i]];
@@ -38,12 +24,64 @@ export default function Shorts(){
   const [saved,setSaved]=useState(load);
   const [index,select]=useState(0);
   const [error,warn]=useState("");
-  const [originals]=useState(shuffle);
+  const [list,setList]=useState(()=>shuffle(Object.keys(archive)));
+  const [live,setLive]=useState({});
+  const [controls,setControls]=useState(false);
   const [temporary,temp]=useState(false);
   const dialog=useRef(null),touch=useRef(null);
-  const list=[...originals.filter(id=>!saved.includes(id)),...saved],title=list[index];
+  const title=list[index], label=id=>live[id]||archive[id]||id;
+  const furthest=useRef(0);
+  useEffect(()=>{
+    const controller=new AbortController();
+    async function refresh(){
+      if(document.hidden)return;
+      try{
+        const res=await fetch("/api/shorts",{signal:controller.signal});
+        if(!res.ok)return;
+        const data=await res.json();
+        const ids=shuffle(Object.keys(data).filter(id=>valid(id)&&typeof data[id]==="string"));
+        if(!ids.length)return;
+        setLive(data);
+        const start=furthest.current+1;
+        setList(old=>{
+          const seen=new Set(old);
+          const next=old.slice();
+          let at=start;
+          for(const id of ids)if(!seen.has(id)){
+            next.splice(at,0,id);
+            at+=3;
+          }
+          return next;
+        });
+      }catch{/* The bundled feed works without the recommendation service. */}
+    }
+    refresh();
+    const timer=setInterval(refresh,900000);
+    return ()=>{controller.abort();clearInterval(timer)};
+  },[]);
   function go(n){
-    select((n+list.length)%list.length);
+    if(n<0)return;
+    setControls(false);
+    if(n>=list.length){
+      const history=list.slice(-80);
+      const recent=new Set(history);
+      const pool=new Set([...Object.keys(archive),...Object.keys(live).filter(valid)]);
+      setList([...history,...shuffle([...pool].filter(id=>!recent.has(id)))]);
+      n=history.length;
+      furthest.current=n;
+    }
+    furthest.current=Math.max(furthest.current,n);
+    select(n);
+  }
+  function openVideo(id){
+    const next=list.indexOf(id);
+    if(next<0){
+      setList(old=>[...old.slice(0,index+1),id,...old.slice(index+1)]);
+      furthest.current++;
+      setControls(false);
+      select(index+1);
+    }else go(next);
+    dialog.current.close();
   }
   function store(ids){
     setSaved(ids);
@@ -56,49 +94,60 @@ export default function Shorts(){
     if(!id)return warn("请填写 BV 号或完整的 bilibili.com/video/BV 链接。短链接请先在浏览器展开。");
     if(!saved.includes(id)&&saved.length>=50)return warn("已保存 50 条，请先移除一条。");
     store([id,...saved.filter(item=>item!==id)]);
-    select(originals.filter(item=>item!==id&&!saved.includes(item)).length);
+    openVideo(id);
     e.currentTarget.reset();
-    dialog.current.close();
   }
   function remove(id){
     const rest=saved.filter(item=>item!==id);
     store(rest);
-    select(title===id?0:[...originals.filter(item=>!rest.includes(item)),...rest].indexOf(title));
     warn("");
   }
   useEffect(()=>{
     function arrows(e){
       if(dialog.current.open||!["ArrowUp","ArrowDown"].includes(e.key))return;
       e.preventDefault();
-      select(i=>(i+list.length+(e.key==="ArrowUp"?-1:1))%(list.length));
+      go(index+(e.key==="ArrowUp"?-1:1));
     }
     window.addEventListener("keydown",arrows);
     return ()=>window.removeEventListener("keydown",arrows);
-  },[list.length]);
+  });
+  const gestures={
+    onTouchStart(e){touch.current=e.touches.length===1?e.touches[0]:null},
+    onTouchCancel(){touch.current=null},
+    onTouchEnd(e){
+      const start=touch.current,end=e.changedTouches[0];
+      touch.current=null;
+      if(!start)return;
+      const dy=end.clientY-start.clientY;
+      if(Math.abs(dy)>45&&Math.abs(dy)>Math.abs(end.clientX-start.clientX)){
+        if(e.cancelable)e.preventDefault();
+        go(index+(dy<0?1:-1));
+      }else if(e.target.classList.contains("clip-swipe")&&Math.abs(dy)<10&&Math.abs(end.clientX-start.clientX)<10){
+        setControls(true);
+      }
+    }
+  };
   return <main className="clips">
     <header><BackButton/><h1>短视频</h1>
       <button onClick={()=>{warn("");dialog.current.showModal()}}>＋ 播放列表</button>
     </header>
-    <div className="clip-stage">
-      <iframe key={title} title={picks[title]||title} allowFullScreen allow="autoplay; fullscreen; picture-in-picture"
+    <div className="clip-stage" {...gestures}>
+      <iframe key={title} title={label(title)} allowFullScreen allow="autoplay; fullscreen; picture-in-picture"
         referrerPolicy="strict-origin-when-cross-origin"
         src={"https://player.bilibili.com/player.html?bvid="+title+"&page=1&autoplay=1&muted=1&danmaku=0"}/>
+      {!controls&&<button className="clip-swipe" aria-label="操作播放器" onClick={()=>setControls(true)}/>}
     </div>
-    <footer onTouchStart={e=>{touch.current=e.touches[0].clientY}}
-      onTouchEnd={e=>{
-        if(touch.current===null)return;
-        const dy=e.changedTouches[0].clientY-touch.current;
-        touch.current=null;
-        if(Math.abs(dy)>55)go(index+(dy<0?1:-1));
-      }}>
-      <div aria-live="polite"><small>{index+1} / {list.length} · B 站随机播放</small>
-        <h2>{picks[title]||title}</h2>
+    <footer {...gestures}>
+      <div aria-live="polite"><small>{live[title]?"B 站热门":archive[title]?"B 站精选":"我的视频"}</small>
+        <h2>{label(title)}</h2>
         <a target="_blank" rel="noopener noreferrer" href={"https://www.bilibili.com/video/"+title}>在 B 站打开 ↗</a>
       </div>
-      <button aria-label="上一条" onClick={()=>go(index-1)}>↑</button>
+      <button disabled={!index} aria-label="上一条" onClick={()=>go(index-1)}>↑</button>
       <button aria-label="下一条" onClick={()=>go(index+1)}>↓</button>
     </footer>
-    <small>在底栏上下滑动切换 · 未自动播放时请轻点播放器</small>
+    <button className="clip-mode" onClick={()=>setControls(!controls)}>
+      {controls?"点此恢复全屏滑动 · 也可在底栏滑动":"上滑下一条 · 下滑返回 · 点此操作播放器"}
+    </button>
     {temporary&&<small>浏览器未允许保存，列表仅本次有效。</small>}
     <dialog ref={dialog} aria-label="播放列表">
       <header><h2>播放列表</h2><button aria-label="关闭" onClick={()=>dialog.current.close()}>×</button></header>
@@ -107,9 +156,9 @@ export default function Shorts(){
         <button>添加</button>
       </form>
       {error&&<p role="alert">{error}</p>}
-      <p>列表保存在当前浏览器。选择 B 站视频时会加载官方播放器，部分视频需要在原站观看。</p>
-      <ol>{list.map((item,i)=><li key={item}>
-        <button aria-current={i===index} onClick={()=>{go(i);dialog.current.close()}}>{i===index?"▶":i+1} &nbsp; {picks[item]||item}</button>
+      <p>自选视频保存在当前浏览器，下方同时展示附近推荐。选择 B 站视频时会加载官方播放器，部分视频需要在原站观看。</p>
+      <ol>{[...new Set([...saved,...list.slice(Math.max(0,index-4),index+11)])].map((item,i)=><li key={item}>
+        <button aria-current={item===title} onClick={()=>openVideo(item)}>{item===title?"▶":i+1} &nbsp; {label(item)}</button>
         {saved.includes(item)&&<button onClick={()=>remove(item)}>移除</button>}
       </li>)}</ol>
       <a target="_blank" rel="noopener noreferrer" href="https://www.bilibili.com/v/popular/all/">去 B 站发现更多视频 ↗</a>
