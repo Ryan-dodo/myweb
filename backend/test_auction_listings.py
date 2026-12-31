@@ -1,0 +1,32 @@
+import asyncio
+import tempfile
+import unittest
+from unittest.mock import patch, AsyncMock
+import auction_listings as a
+
+CARD = """<dl data-bgfp=""><h4 data-fapaiid="1234"><a>住宅样例</a></h4>
+<p>建筑面积80.53㎡ <i>|</i> 南山区</p><p>2027-01-03 10:00开始</p>
+<p>起拍价<b>396</b>万</p><p>评估价 -- </p></dl>"""
+
+
+class TestFeed(unittest.TestCase):
+    def test_parse(self):
+        row, = a.Page(CARD).rows
+        self.assertEqual((row["price"],row["size"],row["estimate"]), (3960000,8053,None))
+        self.assertEqual(row["start"],1798941600)
+        self.assertFalse(a.Page(CARD.replace("南山区","福田区")).rows)
+
+    def test_crawl(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(a,"DB",d+"/test.db"), \
+                patch.object(a.asyncio,"sleep",new_callable=AsyncMock) as wait:
+            a.initialize()
+            pages=["User-agent: *",CARD+'<a href="/fapai-a087/f11/">住宅</a>',CARD]
+            with patch.object(a,"read",side_effect=pages):
+                asyncio.run(a.collect())
+            self.assertEqual(wait.await_count,2)
+            rows=a.snapshot()["rows"]
+            self.assertEqual([r["kind"] for r in rows if r["id"]=="1234"],["住宅"])
+            with patch.object(a,"read",side_effect=["User-agent: *","访问验证"]):
+                with self.assertRaises(ValueError):
+                    asyncio.run(a.collect())
+            self.assertEqual(a.snapshot()["rows"],rows)

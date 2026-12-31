@@ -1,4 +1,5 @@
 import {useState} from "react";
+import Listings from "./Listings";
 import BackButton from "../components/BackButton";
 import {sales,sources,bands,summarize} from "./houseSales";
 import "./housePrices.css";
@@ -6,6 +7,18 @@ import "./housePrices.css";
 const fmt=n=>n==null?"—":n.toLocaleString("zh-CN");
 const years=[...new Set(sales.map(r=>r.year))];
 export default function HousePrices(){
+  const [past,setPast]=useState(false);
+  return <main className="hp"><div className="hp-wrap">
+    <header><BackButton/>房价<span>深圳市 · 南山区</span></header>
+    <div className="hp-filter">
+      <button aria-pressed={!past} onClick={()=>setPast(false)}>待拍房源</button>
+      <button aria-pressed={past} onClick={()=>setPast(true)}>历史成交</button>
+    </div>
+    {past?<History/>:<Listings/>}
+  </div></main>;
+}
+
+function History(){
   const [year,setYear]=useState("");
   const [weekly,setWeekly]=useState(false);
   const [selected,choose]=useState(-1);
@@ -15,9 +28,7 @@ export default function HousePrices(){
   const current=groups[selected]||total;
   const small=rows.filter(r=>r.size<14400).length;
   const period=weekly?"2024 年 9 月 16–22 日":year?year+" 年":"2022–2026 年";
-  return <main className="hp">
-    <div className="hp-wrap">
-      <header><BackButton/>房价<span>深圳市 · 南山区</span></header>
+  return <>
       <div className="hp-filter">
         <select aria-label="成交年份" disabled={weekly} value={weekly?"2024":year}
           onChange={e=>{setYear(e.target.value);choose(-1)}}>
@@ -58,6 +69,5 @@ export default function HousePrices(){
           <a href={url} target="_blank" rel="noopener noreferrer">{publisher} · {date} ↗</a>
         </li>;
       })}</ul>
-    </div>
-  </main>;
+  </>;
 }

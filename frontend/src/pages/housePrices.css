@@ -29,3 +29,14 @@
 .hp-bands button:disabled{color:#94aab7;cursor:default}
 .hp-bands button[aria-pressed=true],.hp-filter button[aria-pressed=true]{background:#154f4a;color:#9bffe1}
 .hp-bands button:focus-visible{outline-offset:-3px}
+.lot-types{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0}
+.lot-types button{flex:1;white-space:nowrap;min-height:38px;border:0;border-radius:7px;font:inherit;font-size:14px;padding:4px;background:#163145;color:#c9ddeb}
+.lot-types button[aria-pressed=true]{background:#86edd6;color:#102634}
+.lot-grid{background:#102634;border-radius:10px;overflow:hidden;font-variant-numeric:tabular-nums}
+.lot-grid>*{display:grid;align-items:center;grid-template-columns:1.2fr .5fr 1fr 1fr 1fr;width:100%;padding:0 8px;min-height:44px;text-align:right;border:none;border-bottom:1px solid #264052;border-radius:0;background:transparent;color:#effafa;font:inherit;font-size:clamp(12px,3.25vw,15px)}
+.lot-grid>* :first-child{text-align:left}
+.lot-grid>:first-child{color:#a9c6d7}
+.lot-grid button[aria-pressed=true]{background:#144b48;color:#acffe7}
+.lot-month>div{grid-template-columns:1.8fr repeat(4,1fr) 1.35fr 1fr}
+.lot-month b{color:#89e9cf}
+.hp .lot-grid button,.lot-types button{cursor:pointer}

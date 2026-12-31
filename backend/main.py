@@ -1,6 +1,7 @@
 from fastapi.concurrency import run_in_threadpool
 import screws
 import shorts
+import auction_listings
 import zlib
 import board_image
 import board
@@ -52,11 +53,16 @@ async def lifespan(app):
     screws.initialize()
     task = asyncio.create_task(activity.sweep())
     snapshots = asyncio.create_task(board.maintain())
+    auction_listings.initialize()
+    listings = asyncio.create_task(auction_listings.maintain())
     feed = asyncio.create_task(shorts.maintain())
     try:
         yield
     finally:
         feed.cancel()
+        listings.cancel()
+        with suppress(asyncio.CancelledError):
+            await listings
         with suppress(asyncio.CancelledError):
             await feed
         snapshots.cancel()
@@ -562,3 +568,8 @@ def send_ai_message(request: Request, data: dict):
 @app.get("/api/shorts")
 def short_videos():
     return shorts.recommendations()
+
+
+@app.get("/api/auction-listings")
+def auction_snapshot():
+    return JSONResponse(auction_listings.snapshot(),headers={"Cache-Control":"no-store"})
