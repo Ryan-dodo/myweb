@@ -1,44 +1,63 @@
+import {useState} from "react";
 import BackButton from "../components/BackButton";
+import {sales,sources,bands,summarize} from "./houseSales";
 import "./housePrices.css";
 
-const twins="https://news.qq.com/rain/a/20261028A0C6FB00";
-// Use integer yuan and hundredths of a square metre. Dates below are publication dates.
-const sales=[
-  ["双玺花园二期","海景大平层",51160000,33594,"2026-10-28",twins],
-  ["双玺花园","B 座 4101 · 5 月成交",54029851,33604,"2026-10-28",twins],
-  ["双玺花园","B 座 4502 · 3 月成交",42405000,32862,"2026-10-28",twins],
-  ["半岛城邦三期","顶层复式 · 6 月 2 日成交",70726400,35600,"2026-07-19","https://finance.sina.com.cn/roll/2026-07-19/doc-iniikhwy8207976.shtml"],
-  ["英伦名苑三期","顶楼 · 6 月 29 日成交",14083980,16782,"2026-06-30","https://news.qq.com/rain/a/20260630A02BNV00"],
-];
-const yuan=sales.reduce((sum,row)=>sum+row[2],0);
-const area=sales.reduce((sum,row)=>sum+row[3],0);
-const fmt=n=>n.toLocaleString("zh-CN");
-const unit=(price,size)=>fmt(Math.round(price*100/size));
-
+const fmt=n=>n==null?"—":n.toLocaleString("zh-CN");
+const years=[...new Set(sales.map(r=>r.year))];
 export default function HousePrices(){
+  const [year,setYear]=useState("");
+  const [weekly,setWeekly]=useState(false);
+  const [selected,choose]=useState(-1);
+  const rows=sales.filter(r=>weekly?r.source==="weekly":!year||r.year===Number(year));
+  const groups=bands.map(([,min,max])=>summarize(rows,min,max));
+  const total=summarize(rows);
+  const current=groups[selected]||total;
+  const small=rows.filter(r=>r.size<14400).length;
+  const period=weekly?"2024 年 9 月 16–22 日":year?year+" 年":"2022–2026 年";
   return <main className="hp">
     <div className="hp-wrap">
       <header><BackButton/>房价<span>深圳市 · 南山区</span></header>
+      <div className="hp-filter">
+        <select aria-label="成交年份" disabled={weekly} value={weekly?"2024":year}
+          onChange={e=>{setYear(e.target.value);choose(-1)}}>
+          <option value="">全部年份</option>
+          {years.map(y=><option key={y} value={y}>{y} 年</option>)}
+        </select>
+        <button aria-pressed={weekly} onClick={()=>{setWeekly(!weekly);choose(-1)}}>只看成交周表</button>
+      </div>
       <section className="hp-summary">
-        <h1>法拍住宅 · 样本成交均价</h1>
-        <div><strong>{unit(yuan,area)}</strong> 元 / ㎡</div>
-        <p>2026 年公开报道 · {sales.length} 套住宅 · 按面积加权</p>
+        <h1>法拍住宅 · {selected<0?"全部面积":bands[selected][0]+" ㎡"}样本均价</h1>
+        <div><strong>{fmt(current.unit)}</strong> 元 / ㎡</div>
+        <p>{period} · {current.items.length} 套 · 按面积加权</p>
       </section>
-      <p className="hp-note">仅供样本参考。5 套中有 3 套来自双玺花园，4 套超过 300 ㎡，无法代表南山区整体房价。数据手动整理，最新报道日期为 2026 年 10 月 28 日。</p>
+      <p className="hp-note">{weekly?"仅收录该周表内南山的 3 套住宅，已剔除第 12 行商铺。":"包含个案报道，豪宅更易被报道。"}本期 {rows.length} 套中仅 {small} 套不足 144 ㎡。{!year&&!weekly?"跨年数据仅作历史参考。":""}样本无法代表全区行情。</p>
+      <h2>按面积分档 <small>点选一行查看成交</small></h2>
+      <div className="hp-bands">
+        <div><span>面积（㎡）</span><span>套数</span><span>均价（元/㎡）</span></div>
+        {[total,...groups].map((group,i)=>
+          <button key={i} disabled={!group.items.length} aria-pressed={selected===i-1}
+            onClick={()=>choose(selected===i-1?-1:i-1)}>
+            <span>{i?bands[i-1][0]:"全部面积"}</span><span>{group.items.length===1?"1 · 个案":group.items.length}</span><b>{fmt(group.unit)}</b>
+          </button>)}
+      </div>
+      <p>每档含下限、不含上限。横线表示无样本，单套价格仅作个案参考。</p>
       <details>
         <summary>均价怎么算？如何核实成交？</summary>
-        <p>成交总额 {fmt(yuan)} 元 ÷ 总面积 {fmt(area/100)} ㎡ ≈ {unit(yuan,area)} 元/㎡。按报道面积计算，部分面积可能取整。未计税费及其他支出。</p>
-        <p>点击下方来源，在原文搜索小区名和面积。再到阿里资产或京东司法拍卖按小区、楼栋查找已成交标的，对照竞价结果和标的物调查表。请区分起拍价、评估价和最终成交价。</p>
-        <p>这些记录来自媒体及自媒体，尚未逐套核对法院成交确认书。仅收录有成交金额和面积的住宅样本，排除别墅、商务公寓和流拍房。日期为报道日期。</p>
+        <p>所选成交总额 {fmt(current.price)} 元 ÷ 总面积 {fmt(current.size/100)} ㎡ ≈ {fmt(current.unit)} 元/㎡。按来源披露的精度计算，部分金额和面积已取整，未计税费。</p>
+        <p>手动整理公开周表和报道，按成交年份归类。周表来自第三方统计，仅覆盖一周。个案报道只收录能对应面积与成交金额的房源。同一笔成交只计一次，排除别墅、商务公寓、商铺和流拍房。</p>
+        <p>下方链接旁为发布日期。打开来源按房号和面积核对，周表请查看首张图的成交价列。也可到阿里资产、京东司法拍卖查找标的调查表及竞价结果。尚未逐套核验法院成交确认书。</p>
       </details>
-      <h2>成交明细 <small>共 {sales.length} 套</small></h2>
-      <ul>{sales.map(([name,info,price,size,date,url])=>
-        <li key={name+info}>
-          <div><b>{name}</b><strong>{unit(price,size)} 元/㎡</strong></div>
-          <small>{info}</small>
+      <h2>成交明细 <small>共 {current.items.length} 套</small></h2>
+      <ul>{current.items.map(({year,name,info,price,size,source})=>{
+        const [publisher,date,url]=sources[source];
+        return <li key={name+info}>
+          <div><b>{name}</b><strong>{fmt(Math.round(price*100/size))} 元/㎡</strong></div>
+          <small>{year} 年 · {info}</small>
           <p>{fmt(size/100)} ㎡ · 成交 {fmt(price)} 元</p>
-          <a href={url} target="_blank" rel="noopener noreferrer">{url.startsWith("https://finance.sina.com.cn/")?"深圳房产在线 · 新浪财经":"智本论资 · 腾讯新闻"} · {date} ↗</a>
-        </li>)}</ul>
+          <a href={url} target="_blank" rel="noopener noreferrer">{publisher} · {date} ↗</a>
+        </li>;
+      })}</ul>
     </div>
   </main>;
 }

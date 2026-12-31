@@ -20,3 +20,12 @@
 .hp li div{flex-wrap:wrap}
 .hp li strong{color:#89e9cf}
 .hp a{font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.hp-filter{display:flex;gap:10px;margin-bottom:14px}
+.hp-filter :is(select,button){color-scheme:dark;flex:1;min-width:0;cursor:pointer;background:#102634;color:#def4ff;border:1px solid #345264;border-radius:8px;font:inherit;min-height:42px;padding:0 8px}
+.hp-bands{border-radius:10px;background:#102634;overflow:hidden}
+.hp-bands>*{display:grid;grid-template-columns:1fr .75fr 1.25fr;text-align:right;align-items:center;min-height:44px;padding:0 12px;color:#bbd3df;font-size:13px}
+.hp-bands>* span:first-child{text-align:left}
+.hp-bands button{width:100%;border:0;border-radius:0;border-top:1px solid #274050;background:transparent;font:inherit;color:inherit;cursor:pointer}
+.hp-bands button:disabled{color:#94aab7;cursor:default}
+.hp-bands button[aria-pressed=true],.hp-filter button[aria-pressed=true]{background:#154f4a;color:#9bffe1}
+.hp-bands button:focus-visible{outline-offset:-3px}
