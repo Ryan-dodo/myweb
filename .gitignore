@@ -12,3 +12,4 @@ dist/
 /backend/.photo-backup-v1/
 /backend/activity.db*
 /backend/board.db*
+/backend/shared-drive/

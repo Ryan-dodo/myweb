@@ -2,6 +2,7 @@ from fastapi.concurrency import run_in_threadpool
 import screws
 import shorts
 import auction_listings
+import shared_drive
 import zlib
 import board_image
 import board
@@ -80,6 +81,7 @@ app.include_router(activity.router)
 app.include_router(board.router)
 app.include_router(screws.router)
 app.include_router(invites.router)
+app.include_router(shared_drive.router)
 
 
 # 初始化数据库

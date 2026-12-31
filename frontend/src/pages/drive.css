@@ -1,0 +1,20 @@
+.drive{background:radial-gradient(ellipse at top,#183858,#091321 70%);min-height:100dvh;color:#eef7ff;font:15px/1.6 system-ui,sans-serif;text-align:left}
+.drive section{max-width:760px;margin:auto;padding:env(safe-area-inset-top) 16px 50px}
+.drive header,.drive nav,.drive li,.drive-actions,.drive-space{display:flex;align-items:center;gap:10px}
+.drive header{height:76px;margin-left:-10px}
+.drive h1{font-size:21px;color:inherit;margin:0 auto 0 0}
+.drive button,.drive a{font:inherit;color:#9ddcff;border:none;background:none;cursor:pointer;text-decoration:none;padding:8px 0;text-align:left;overflow-wrap:anywhere}
+.drive button:disabled{opacity:.65;cursor:wait}
+.drive button:hover,.drive a:hover{text-decoration:underline}
+.drive-space{flex-wrap:wrap;justify-content:space-between;background:#17436b;border:1px solid #386184;border-radius:12px;padding:17px}
+.drive progress{width:100%;height:10px;accent-color:#72ebd6}
+.drive small,.drive p{display:block;color:#bdcede;font-size:13px}
+.drive-actions button{flex:1;text-align:center;border-radius:8px;background:#284b6a;color:white}
+.drive-actions button:first-of-type{background:#93e5f6;color:#072039;font-weight:bold}
+.drive nav{flex-wrap:wrap;margin-top:14px}
+.drive ul{list-style:none;padding:0;background:#101f33;border-radius:10px}
+.drive li{padding:13px;border-bottom:1px solid #ffffff17;gap:13px}
+.drive li div{flex:1;min-width:0;overflow-wrap:anywhere}
+.drive li div :is(button,a){color:white;font-weight:600;padding:0}
+.drive .drive-remove{color:#ffadb4}
+.drive [role=status]{color:#ffe497;overflow-wrap:anywhere}

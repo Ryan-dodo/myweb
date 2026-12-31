@@ -20,11 +20,13 @@ import AI from "@/pages/ai.jsx";
 
 
 const Shorts=lazy(()=>import("./pages/Shorts"));
+const Drive=lazy(()=>import("./pages/Drive"));
 const HousePrices=lazy(()=>import("./pages/HousePrices"));
 const Tower=lazy(()=>import("./tower/Tower"));
 const titles = {
   "/shorts":"短视频",
   "/house-prices":"房价",
+  "/drive":"共享网盘",
   "/tower":"肉鸽尖塔",
   "/logined":"个人中心", "/ourpage":"聊天室", "/guide":"导航中心",
   "/updates":"更新日志", "/activity":"网站动态", "/todo":"任务管理",
@@ -64,6 +66,7 @@ function App() {
         <Route path="/board" element={<Board />} />
         <Route path="/shorts" element={<Suspense fallback="正在加载短视频…"><Shorts/></Suspense>} />
         <Route path="/house-prices" element={<Suspense fallback="正在加载房价…"><HousePrices/></Suspense>} />
+        <Route path="/drive" element={<Suspense fallback="正在打开网盘…"><Drive/></Suspense>} />
         <Route path="/tower" element={<Suspense fallback="正在登塔…"><Tower/></Suspense>} />
         <Route path="/files" element={<Files />} />
           <Route path="/ai" element={<AI />} />

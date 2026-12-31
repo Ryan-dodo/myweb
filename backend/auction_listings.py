@@ -95,6 +95,8 @@ class Page(HTMLParser):
         if not place:
             return
         aliases = {self.region,self.region.removesuffix("区"), self.region+"区",self.region+"市"}
+        if self.region=="龙华区":
+            aliases.add("龙华新区")
         if self.region=="大鹏新区":
             aliases.add("大鹏")
         if self.region=="深汕合作区":
@@ -169,7 +171,10 @@ async def collect():
     if "user-agent:" not in robots.lower():
         raise ValueError("robots unavailable")
     rules.parse(robots.splitlines())
-    queue = [(name,path,"待确认") for name,path in PATHS.items()]
+    # After a service restart, prioritize regions that have not been read yet.
+    with closing(sqlite3.connect(DB)) as db:
+        checked=dict(db.execute("SELECT region,checked FROM coverage"))
+    queue = [(name,PATHS[name],"待确认") for name in sorted(PATHS,key=lambda n:checked.get(n,0))]
     visited = set()
     while queue and len(visited)<LIMIT:
         region,path,kind = queue.pop(0)
@@ -205,6 +210,9 @@ async def collect():
 
 
 async def maintain():
+    # A deployment can interrupt a sweep. Do not wait 12h with a stale running status.
+    with closing(sqlite3.connect(DB)) as db, db:
+        db.execute("UPDATE sync SET next=? WHERE status='采集中'",(int(time.time())+30,))
     while True:
         now = int(time.time())
         with closing(sqlite3.connect(DB)) as db, db:

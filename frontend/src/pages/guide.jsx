@@ -121,6 +121,7 @@ export default function Guide() {
   visibleMenuItems.push({title:"肉鸽尖塔",icon:"🏯",desc:"自动交锋，集法宝闯二十层",path:"/tower",color:"#ffce85"});
   visibleMenuItems.push({title:"短视频",icon:"🎬",desc:"随机看 B 站短片，支持自选视频",path:"/shorts",color:"#ff8097"});
   visibleMenuItems.push({title:"房价",icon:"🏙️",desc:"深圳及周边法拍房源与起拍均价",path:"/house-prices",color:"#6de2cc"});
+  if(inviteCode==="A001")visibleMenuItems.push({title:"共享网盘",icon:"☁️",desc:"A001 成员共用 2 GiB",path:"/drive",color:"#8dcaff"});
   return (
     <div className="guide-page">
       <div className="glow glow-1" />
