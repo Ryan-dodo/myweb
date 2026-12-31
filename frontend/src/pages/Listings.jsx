@@ -41,7 +41,7 @@ export default function Listings(){
     <div className="lot-types">{["",...kinds].map(k=><button key={k} aria-pressed={kind===k} onClick={()=>{filter(k);choose(-1)}}>{k||"全部"}</button>)}</div>
     <section className="hp-summary">
       <h1>{kind||"全部用途"} · {band<0?"全部面积":bands[band][0]+" ㎡"} · {visible.length} 宗待拍</h1>
-      <div><strong>{fmt(summary.price)}</strong> 元/㎡ 起拍均价</div>
+      <div><strong>{fmt(summary.price)}</strong> 元/㎡ 起拍均价（{visible.filter(r=>r.size&&r.price).length} 宗）</div>
       <p>评估均价 {fmt(summary.estimate)} 元/㎡（{visible.filter(r=>r.size&&r.estimate).length} 宗） · 起拍折扣率 {percent(summary.rate)}</p>
       <p>折扣率有 {summary.pairs} 宗可比{summary.rate!=null&&summary.rate<=1?" · 较评估价低 "+percent(1-summary.rate):""}</p>
     </section>
@@ -57,7 +57,7 @@ export default function Listings(){
         </button>;
       })}
     </div>
-    <p>均价单位为元/㎡。缺面积的标的仅计入全部宗数。</p>
+    <p>均价单位为元/㎡。缺价不按零计，缺面积不计入均价。</p>
     <h2>每月计划开拍 <small>全用途 · 单位为宗</small></h2>
     <div className="lot-grid lot-month">
       <div><span>月份</span>{kinds.map(k=><span key={k}>{k}</span>)}<b>合计</b></div>
@@ -74,7 +74,7 @@ export default function Listings(){
       <div><strong>距开拍 {remaining(r.start-now)}</strong><small>{r.kind}</small></div>
       <b>{r.name}</b>
       <p>{localTime(r.start)} 开拍 · {r.size?r.size/100+" ㎡":"面积待确认"}</p>
-      <p>起拍 {fmt(r.price)} 元 · 评估 {fmt(r.estimate)} 元 · 折扣率 {percent(stats([r]).rate)}</p>
+      <p>起拍 {r.price?fmt(r.price)+" 元":"待核实"} · 评估 {r.estimate?fmt(r.estimate)+" 元":"未获取"} · 折扣率 {percent(stats([r]).rate)}</p>
       <a href={"https://sz.esf.fang.com/fapai/out_"+r.id+".html"} target="_blank" rel="noreferrer">房天下原文 ↗ · {localTime(r.seen)} 收录</a>
     </li>)}</ul>
   </>;

@@ -1,5 +1,6 @@
 """Low-frequency reads of public Fang Nanshan auction listings."""
 import asyncio
+from decimal import Decimal
 import gzip
 import json
 import logging
@@ -73,16 +74,20 @@ class Page(HTMLParser):
             return
         if not re.search(r"\|南山(?:区|-|\d{4}-)", text):
             return
-        def amount(label, suffix, scale):
-            m = re.search(label+r"(\d+(?:\.\d+)?)"+suffix, text)
-            return round(float(m[1])*scale) if m else None
+        def amount(label,units):
+            m = re.search(label+r"[:：]?[¥￥]?([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(\.[0-9]+)?("+ "|".join(units)+")",text)
+            if not m:
+                return None
+            number = Decimal(m[1].replace(",","") + (m[2] or ""))
+            return round(number*units[m[3]])
+        money = {"亿":100000000, "万":10000, "元":1}
         start = re.search(r"(\d{4}-\d\d-\d\d\d\d:\d\d)开始", text)
         if not start:
             return
         at = datetime.strptime(start[1], "%Y-%m-%d%H:%M").replace(tzinfo=TZ)
         self.rows.append(dict(id=self.number, name=self.name[:180], start=int(at.timestamp()),
-                              size=amount("建筑面积","㎡",100), price=amount("起拍价","万",10000),
-                              estimate=amount("评估价","万",10000), kind="待确认"))
+                              size=amount("建筑面积",{"㎡":100,"平方米":100}), price=amount("起拍价",money),
+                              estimate=amount("评估价",money), kind="待确认"))
 
 
 def save(db, rows, now):

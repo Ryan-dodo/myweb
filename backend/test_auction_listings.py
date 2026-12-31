@@ -14,6 +14,9 @@ class TestFeed(unittest.TestCase):
         row, = a.Page(CARD).rows
         self.assertEqual((row["price"],row["size"],row["estimate"]), (3960000,8053,None))
         self.assertEqual(row["start"],1798941600)
+        for value in ["1,200万","0.12亿","12000000元"]:
+            card=CARD.replace("<b>396</b>万",value)
+            self.assertEqual(a.Page(card).rows[0]["price"],12000000)
         self.assertFalse(a.Page(CARD.replace("南山区","福田区")).rows)
 
     def test_crawl(self):
