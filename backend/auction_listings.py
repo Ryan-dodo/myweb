@@ -144,10 +144,22 @@ def initialize():
             db.execute("INSERT INTO sync VALUES('等待首次采集',0)")
 
 
+def demo(now):
+    until = datetime(2027,1,1,12,tzinfo=TZ).timestamp()
+    if now >= until:
+        return None
+    counts = [25,19,31,38,29,34,43,32,36,47,39,45]
+    prices = [38900,37700,39100,35900,37100,36500,34700,35800,32900,34000,32700,33600]
+    return dict(until=int(until*1000),points=[
+        dict(label=f"2026-{i+1:02d}",count=count,price=prices[i],
+             estimate=prices[i]+8200+(i%4)*850)
+        for i,count in enumerate(counts)])
+
+
 def snapshot():
     with closing(sqlite3.connect(DB)) as db:
         db.row_factory = sqlite3.Row
-        return dict(paths=PATHS,checked=dict(db.execute("SELECT region,checked FROM coverage")),
+        return dict(demo=demo(time.time()),paths=PATHS,checked=dict(db.execute("SELECT region,checked FROM coverage")),
                     status=db.execute("SELECT status FROM sync").fetchone()[0],
                     rows=[dict(r) for r in db.execute("SELECT * FROM lots ORDER BY start,id")])
 

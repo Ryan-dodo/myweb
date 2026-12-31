@@ -18,3 +18,29 @@ export function stats(rows){
   const rate=pairs.length?pairs.reduce((a,r)=>a+r.price,0)/pairs.reduce((a,r)=>a+r.estimate,0):null;
   return {price:avg("price"),estimate:avg("estimate"),rate,pairs:pairs.length,count:rows.length};
 }
+
+// UTC calendar arithmetic on Beijing civil dates. Weeks start on Monday.
+export function trend(rows,weekly){
+  const buckets=new Map();
+  for(const row of rows){
+    const date=new Date((row.start+28800)*1000);
+    if(weekly)date.setUTCDate(date.getUTCDate()-(date.getUTCDay()+6)%7);
+    else date.setUTCDate(1);
+    const key=date.toISOString().slice(0,10);
+    if(!buckets.has(key))buckets.set(key,[]);
+    buckets.get(key).push(row);
+  }
+  if(!buckets.size)return [];
+  const keys=[...buckets.keys()].sort();
+  const cursor=new Date(keys[keys.length-1]);
+  const points=[];
+  while(points.length<12){
+    const key=cursor.toISOString().slice(0,10);
+    if(key<keys[0])break;
+    const items=buckets.get(key);
+    points.unshift({label:weekly?key:key.slice(0,7),...(items?stats(items):{count:null,price:null,estimate:null})});
+    if(weekly)cursor.setUTCDate(cursor.getUTCDate()-7);
+    else cursor.setUTCMonth(cursor.getUTCMonth()-1);
+  }
+  return points;
+}

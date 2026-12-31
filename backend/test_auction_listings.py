@@ -41,3 +41,9 @@ class TestFeed(unittest.TestCase):
             page=a.Page(CARD.replace("南山区",region)+f'<a href="{link}">住宅</a>',region)
             self.assertEqual(page.rows[0]["region"],region)
             self.assertEqual(page.links["住宅"],link)
+
+    def test_demo_deadline(self):
+        cutoff=a.datetime(2027,1,1,12,tzinfo=a.TZ).timestamp()
+        self.assertEqual(len(a.demo(cutoff-1)["points"]),12)
+        self.assertIsNone(a.demo(cutoff))
+        self.assertIsNone(a.demo(cutoff+1))

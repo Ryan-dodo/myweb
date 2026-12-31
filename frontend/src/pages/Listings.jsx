@@ -1,3 +1,4 @@
+import Trends from "./Trends";
 import {useEffect,useState} from "react";
 import {bands} from "./areaBands";
 import {kinds,localTime,months,stats} from "./auctionStats";
@@ -32,6 +33,11 @@ export default function Listings(){
     const refresh=setInterval(load,300000);
     return ()=>{controller.abort();clearInterval(timer);clearInterval(refresh)};
   },[]);
+  useEffect(()=>{
+    if(!data?.demo)return;
+    const timer=setTimeout(()=>setData(old=>({...old,demo:null})),Math.max(0,data.demo.until-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[data?.demo]);
   if(!data)return <p>{failed?"暂时无法读取房源，请稍后刷新。":"正在读取房源…"}</p>;
   const paths=data.paths||{"南山":"/fapai-a087/f56/"};
   const scoped=data.rows.filter(r=>!region||(r.region||"南山")===region);
@@ -57,6 +63,7 @@ export default function Listings(){
     </section>
     <p><a href={"https://sz.esf.fang.com"+(paths[region]||"/fapai/f56/")} target="_blank" rel="noreferrer">房天下 ↗</a> · {failed?"读取失败，显示缓存":data.status}</p>
     <p>最近收录 {latest?localTime(latest):"暂无"} · 北京时间。开拍安排可能变化，请以原公告为准。</p>
+    <Trends rows={scoped.filter(r=>(!kind||kind===r.kind)&&(band<0||(r.size>=bands[band][1]&&r.size<bands[band][2])))} scope={[region||"全部区域",kind||"全部用途",band<0?"全部面积":bands[band][0]+"㎡"].join(" · ")} demo={data.demo}/>
     <h2>待拍面积分档 <small>点选一行筛选</small></h2>
     <div className="lot-grid">
       <div><span>面积 ㎡</span><span>宗</span><span>起拍均价</span><span>评估均价</span><span>折扣率</span></div>

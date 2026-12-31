@@ -1,0 +1,10 @@
+.trend-panel{background:#102634;border:1px solid #234458;border-radius:12px;padding:0 6px 8px}
+.trend-date,.trend-legend{display:flex;align-items:center;justify-content:space-between}
+.trend-date button{color:#91edda;background:transparent;border:none;cursor:pointer;font-size:26px;width:44px;height:44px}
+.trend-date button:disabled{opacity:.25;cursor:default}
+.trend-legend{flex-wrap:wrap;font-size:13px;gap:4px;padding:12px 8px 0}
+.trend-legend b{font-size:16px}
+.trend-plot{border-top:1px solid #294552}
+.trend-plot svg{width:100%;display:block;max-height:242px;cursor:crosshair;font:12px system-ui}
+.trend-plot text{fill:#bbd2e4}
+.hp .trend-warn{color:#ffcf8d}
