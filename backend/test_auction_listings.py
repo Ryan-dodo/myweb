@@ -24,7 +24,7 @@ class TestFeed(unittest.TestCase):
                 patch.object(a.asyncio,"sleep",new_callable=AsyncMock) as wait:
             a.initialize()
             pages=["User-agent: *",CARD+'<a href="/fapai-a087/f11/">住宅</a>',CARD]
-            with patch.object(a,"read",side_effect=pages):
+            with patch.object(a,"PATHS",{"南山":a.PATHS["南山"]}), patch.object(a,"read",side_effect=pages):
                 asyncio.run(a.collect())
             self.assertEqual(wait.await_count,2)
             rows=a.snapshot()["rows"]
@@ -33,3 +33,11 @@ class TestFeed(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     asyncio.run(a.collect())
             self.assertEqual(a.snapshot()["rows"],rows)
+
+    def test_regions(self):
+        self.assertEqual(len(a.PATHS),14)
+        for region,path in a.PATHS.items():
+            link=path.replace("f56","f11-f56")
+            page=a.Page(CARD.replace("南山区",region)+f'<a href="{link}">住宅</a>',region)
+            self.assertEqual(page.rows[0]["region"],region)
+            self.assertEqual(page.links["住宅"],link)

@@ -120,7 +120,7 @@ export default function Guide() {
   visibleMenuItems.push({title:"自由画板",icon:"🎨",desc:"和大家画在同一张画布上",path:"/board",color:"#fe98ae"});
   visibleMenuItems.push({title:"肉鸽尖塔",icon:"🏯",desc:"自动交锋，集法宝闯二十层",path:"/tower",color:"#ffce85"});
   visibleMenuItems.push({title:"短视频",icon:"🎬",desc:"随机看 B 站短片，支持自选视频",path:"/shorts",color:"#ff8097"});
-  visibleMenuItems.push({title:"房价",icon:"🏙️",desc:"深圳南山待拍房源与历史成交",path:"/house-prices",color:"#6de2cc"});
+  visibleMenuItems.push({title:"房价",icon:"🏙️",desc:"深圳及周边法拍房源与起拍均价",path:"/house-prices",color:"#6de2cc"});
   return (
     <div className="guide-page">
       <div className="glow glow-1" />
