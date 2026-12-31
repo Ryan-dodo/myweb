@@ -143,7 +143,7 @@ export default function Shorts(){
     <div className="clip-stage" {...gestures}>
       <iframe key={title} title={label(title)} loading="eager" allow={permissions}
         referrerPolicy="strict-origin-when-cross-origin"
-        src={"https://player.bilibili.com/player.html?bvid="+title+"&page=1&autoplay=1&muted=1&danmaku=0"}/>
+        src={"https://player.bilibili.com/player.html?bvid="+title+"&page=1&autoplay=1&muted=0&danmaku=0"}/>
       {!controls&&<button className="clip-swipe" aria-label="操作播放器" onClick={()=>setControls(true)}/>}
     </div>
     <footer {...gestures}>
@@ -155,7 +155,7 @@ export default function Shorts(){
       <button aria-label="下一条" onClick={()=>go(index+1)}>↓</button>
     </footer>
     <button className="clip-mode" onClick={()=>setControls(!controls)}>
-      {controls?"点此恢复全屏滑动 · 也可在底栏滑动":"上下滑切换 · 静音自动播放 · 点此操作播放器"}
+      {controls?"点此恢复全屏滑动 · 也可在底栏滑动":"上下滑切换 · 未播放或无声？点此操作播放器"}
     </button>
     {temporary&&<small>浏览器未允许保存，列表仅本次有效。</small>}
     <dialog ref={dialog} aria-label="播放列表">
