@@ -52,9 +52,13 @@ async def lifespan(app):
     screws.initialize()
     task = asyncio.create_task(activity.sweep())
     snapshots = asyncio.create_task(board.maintain())
+    feed = asyncio.create_task(shorts.maintain())
     try:
         yield
     finally:
+        feed.cancel()
+        with suppress(asyncio.CancelledError):
+            await feed
         snapshots.cancel()
         task.cancel()
         with suppress(asyncio.CancelledError):

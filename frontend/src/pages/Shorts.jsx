@@ -26,6 +26,7 @@ export default function Shorts(){
   const [error,warn]=useState("");
   const [list,setList]=useState(()=>shuffle(Object.keys(archive)));
   const [live,setLive]=useState({});
+  const recentFeed=useRef([]);
   const [controls,setControls]=useState(false);
   const [temporary,temp]=useState(false);
   const dialog=useRef(null),touch=useRef(null);
@@ -41,7 +42,8 @@ export default function Shorts(){
         const data=await res.json();
         const ids=shuffle(Object.keys(data).filter(id=>valid(id)&&typeof data[id]==="string"));
         if(!ids.length)return;
-        setLive(data);
+        recentFeed.current=ids;
+        setLive(old=>({...old,...data}));
         const start=furthest.current+1;
         setList(old=>{
           const seen=new Set(old);
@@ -56,8 +58,9 @@ export default function Shorts(){
       }catch{/* The bundled feed works without the recommendation service. */}
     }
     refresh();
-    const timer=setInterval(refresh,900000);
-    return ()=>{controller.abort();clearInterval(timer)};
+    const timer=setInterval(refresh,3600000);
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{controller.abort();clearInterval(timer);document.removeEventListener("visibilitychange",refresh)};
   },[]);
   function go(n){
     if(n<0)return;
@@ -65,7 +68,7 @@ export default function Shorts(){
     if(n>=list.length){
       const history=list.slice(-80);
       const recent=new Set(history);
-      const pool=new Set([...Object.keys(archive),...Object.keys(live).filter(valid)]);
+      const pool=new Set([...Object.keys(archive),...recentFeed.current]);
       setList([...history,...shuffle([...pool].filter(id=>!recent.has(id)))]);
       n=history.length;
       furthest.current=n;
@@ -138,7 +141,7 @@ export default function Shorts(){
       {!controls&&<button className="clip-swipe" aria-label="操作播放器" onClick={()=>setControls(true)}/>}
     </div>
     <footer {...gestures}>
-      <div aria-live="polite"><small>{live[title]?"B 站热门":archive[title]?"B 站精选":"我的视频"}</small>
+      <div aria-live="polite"><small>{live[title]?"每小时推荐":archive[title]?"B 站精选":"我的视频"}</small>
         <h2>{label(title)}</h2>
         <a target="_blank" rel="noopener noreferrer" href={"https://www.bilibili.com/video/"+title}>在 B 站打开 ↗</a>
       </div>
