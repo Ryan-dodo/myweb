@@ -17,8 +17,8 @@ router = APIRouter()
 DB = "activity.db"
 WEEK = 7 * 86400
 PAGES = dict(zip(
-    "/ /logined /ourpage /guide /updates /activity /todo /setting /page-b /page-c /dice /screws /board /tower /farm /files /ai /photography /shorts /house-prices /drive".split(),
-    "登录页 个人中心 聊天室 导航页 更新日志 网站动态 任务管理 系统设置 个人首页 个人首页 摇骰子 拆螺丝 自由画板 肉鸽尖塔 灵宠农场 文件中心 AI助手 照片墙 短视频 房价 共享网盘".split(),
+    "/ /logined /ourpage /guide /updates /activity /todo /setting /page-b /page-c /dice /screws /board /tower /farm /files /ai /photography /shorts /house-prices /drive /monitor".split(),
+    "登录页 个人中心 聊天室 导航页 更新日志 网站动态 任务管理 系统设置 个人首页 个人首页 摇骰子 拆螺丝 自由画板 肉鸽尖塔 灵宠农场 文件中心 AI助手 照片墙 短视频 房价 共享网盘 服务器监控".split(),
     strict=True,
 ))
 ACCOUNTS = "myweb.db"

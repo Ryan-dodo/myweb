@@ -117,6 +117,7 @@ export default function Guide() {
   visibleMenuItems = [...visibleMenuItems];
   visibleMenuItems.splice(1,0,{title:"更新日志",icon:"📜",desc:"看看网站最近有哪些变化",path:"/updates",color:"#ffbe76"});
   visibleMenuItems.splice(2,0,{title:"网站动态",icon:"📡",desc:"公开展示近 7 天的账号访问记录",path:"/activity",color:"#64dfc4"});
+  if(inviteCode==="A001")visibleMenuItems.splice(3,0,{title:"服务器监控",icon:"📊",desc:"系统资源、存储与任务状态",path:"/monitor",color:"#62e3c0"});
   visibleMenuItems.push({title:"自由画板",icon:"🎨",desc:"和大家画在同一张画布上",path:"/board",color:"#fe98ae"});
   visibleMenuItems.push({title:"肉鸽尖塔",icon:"🏯",desc:"自动交锋，集法宝闯二十层",path:"/tower",color:"#ffce85"});
   visibleMenuItems.push({title:"短视频",icon:"🎬",desc:"随机看 B 站短片，支持自选视频",path:"/shorts",color:"#ff8097"});
