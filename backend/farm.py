@@ -99,9 +99,19 @@ def shorten_existing_crops(db, now):
             save(db, uid, farm)
 
 
+def init_bomb_trial(db, now):
+    db.execute("CREATE TABLE IF NOT EXISTS farm_trials(name TEXT PRIMARY KEY, ends REAL NOT NULL)")
+    db.execute("INSERT OR IGNORE INTO farm_trials VALUES ('bombs', ?)", (now+3600,))
+
+
+def bomb_deadline(db):
+    return db.execute("SELECT ends FROM farm_trials WHERE name='bombs'").fetchone()[0]
+
+
 def initialize_farm():
     with closing(sqlite3.connect("myweb.db")) as db, db:
         open_season(db)
+        init_bomb_trial(db, time.time())
         shorten_existing_crops(db, time.time())
         tend_grandpa(db, time.time())
 
@@ -110,7 +120,7 @@ def initialize_farm():
 def season():
     with closing(sqlite3.connect("myweb.db")) as db:
         opened = db.execute("SELECT opened FROM farm_seasons WHERE name=?", (SEASON,)).fetchone()
-        return {"season": SEASON, "magic_count": len(MAGIC), "opened": opened[0] if opened else None}
+        return {"season": SEASON, "bomb_trial_end": bomb_deadline(db), "magic_count": len(MAGIC), "opened": opened[0] if opened else None}
 
 
 class Move(BaseModel):
@@ -126,7 +136,7 @@ class Move(BaseModel):
     soil: int | None = Field(None, ge=0, lt=len(SOILS), strict=True)
     previous: str = ""
     token: str = ""
-    positions: list[int] = Field(default_factory=list, max_length=11)
+    positions: list[int] = Field(default_factory=list, max_length=14)
 
 
 def require(ok, message):
@@ -467,9 +477,11 @@ def start_duel(db, uid, f, move, now):
     # Only active duels can overdraw either player's balance.
     f["coins"] -= stake
     other["coins"] -= stake
-    f["battle"] = dict(target=move.target, plot=move.plot, id=crop_id, rival=rival,
+    count = secrets.choice((1, 2, 3))
+    bombs = secrets.SystemRandom().sample(range(1, 11+count), count)
+    f["battle"] = dict(bombs=bombs, bomb_trial=now < bomb_deadline(db), target=move.target, plot=move.plot, id=crop_id, rival=rival,
                        token=secrets.token_hex(12), end=now+6, stake=stake,
-                       drops=[secrets.choice(range(9,92)) for _ in range(11)],
+                       drops=[secrets.choice(range(9,92)) for _ in range(11+count)],
                        odds=max(15, min(80, 50+diff*5-(3 if rival["guarded"] else 0))))
     if move.target != NPC:
         record(other, now, visitor(db, uid)+" "+kind)
@@ -479,11 +491,17 @@ def start_duel(db, uid, f, move, now):
 
 def food_bonus(battle, positions):
     # Direct dragging allows crossing the whole arena between landings.
-    hits = 0
-    for target, pos in zip(battle.get("drops", []), positions):
+    hits = bombs = 0
+    for i, (target, pos) in enumerate(zip(battle.get("drops", []), positions)):
         require(0 <= pos <= 100, "位置无效")
-        hits += abs(target-pos) <= 9
-    return min(15, hits*3//2)
+        if abs(target-pos) <= 9:
+            if i in battle.get("bombs", ()):
+                bombs += 1
+            else:
+                hits += 1
+    if bombs and battle.get("bomb_trial"):
+        return -battle["odds"]
+    return min(15, hits*3//2) - 10*bombs
 
 
 def add_crop(f, p, count):
@@ -504,7 +522,7 @@ def settle(db, uid, f, now, cheers=0):
         f["coins"] += stake
         return "对方农场不存在，已退回金币"
     timeout = now >= b["end"]+20
-    won = not timeout and secrets.randbelow(100) < b["odds"]+cheers
+    won = not timeout and secrets.randbelow(100) < max(0, b["odds"]+cheers)
     raid = b["id"] is not None
     if raid:
         # Return any old reservation to its original owner, regardless of outcome.

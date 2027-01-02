@@ -122,10 +122,12 @@ function Boards({boards,tab}){
 function Battle({play,fight,pet,offset,run,busy,note}){
   const lane=useRef(null), dog=useRef(null), target=useRef(50);
   const positions=useRef([]);
+  const [bombHits,setBombHits]=useState(0);
   const [hits,setHits]=useState(0);
   const [phase,setPhase]=useState("catch");
   const [seconds,setSeconds]=useState(6);
   const bonus=Math.min(15,Math.floor(hits*1.5));
+  const odds=fight.bomb_trial&&bombHits?0:Math.max(0,fight.odds+bonus-10*bombHits);
   const finish=useCallback(()=>run("finish",{token:fight.token,target:fight.target,positions:positions.current}),
     [fight,run]);
   useEffect(()=>{
@@ -137,15 +139,17 @@ function Battle({play,fight,pet,offset,run,busy,note}){
       setSeconds(Math.max(0,Math.ceil(6-t)));
       const x=Math.round(target.current);
       drops.forEach((pos,i)=>{
-        const left=1.55+i*.42-t;
+        const left=1.55+i*4.2/(drops.length-1)-t;
         if(left>0){
           food[i].style.top=(78-left*120)+"%";
         }else if(i===positions.current.length){
           positions.current.push(x);
           const caught=Math.abs(pos-x)<=9;
-          if(caught){setHits(++count);play("harvest");}
+          const bomb=fight.bombs?.includes(i);
+          if(caught&&bomb)setBombHits(n=>n+1);
+          else if(caught){setHits(++count);play("harvest");}
           food[i].className=caught?"caught":"miss";
-          food[i].textContent=caught?"✦":"";
+          food[i].textContent=caught?(bomb?"💥":"✦"):"";
         }
       });
       if(t<6)frame=requestAnimationFrame(tick);
@@ -168,19 +172,20 @@ function Battle({play,fight,pet,offset,run,busy,note}){
   return <div className="ff-shade"><section className="ff-card ff-battle" role="dialog" aria-modal="true" aria-label="灵宠对决">
     <h2>{fight.id?"偷菜对决":"灵宠对决"}</h2>
     <p>我方 Lv.{pet.level} · 对手 Lv.{fight.rival.level} · 基础胜率 {fight.odds}%</p>
+    {fight.bombs&&<p><strong>💣 {fight.bomb_trial?"测试中 · 碰到炸弹胜率归零":"每颗炸弹扣 10 个百分点"}</strong></p>}
     <div className="ff-arena" ref={lane} hidden={phase!=="catch"} tabIndex={0}
       onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);move(e)}}
       onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))move(e)}}
       onKeyDown={e=>{if(["ArrowLeft","ArrowRight"].includes(e.key)){
         e.preventDefault();place(target.current+(e.key==="ArrowLeft"?-12:12));
       }}}>
-      {(fight.drops||[]).map((pos,i)=><i key={i} style={{left:pos+"%"}}>{["🍗","🥩","🍖"][i%3]}</i>)}
+      {(fight.drops||[]).map((pos,i)=><i key={i} style={{left:pos+"%"}}>{fight.bombs?.includes(i)?"💣":["🍗","🥩","🍖"][i%3]}</i>)}
       <div ref={dog} className="ff-catcher"><Dog {...pet}/></div>
       <strong>{seconds}s</strong>
     </div>
     {phase!=="catch"&&<div className="ff-clash"><Dog {...pet}/><span>💥</span><Dog {...fight.rival}/></div>}
     <p>{phase==="catch"?"左右拖动小狗接食物，也可用方向键":"灵宠交锋中…"}</p>
-    <b>接到 {hits} 个 · 胜率 {fight.odds+bonus}%（+{bonus}%）</b>
+    <b>🍗 {hits}（+{bonus}%） · 💣 {bombHits} · 胜率 {odds}%</b>
     {phase==="done"&&!busy&&<button onClick={finish}>重试结算</button>}
     {note&&<p>{note}</p>}
   </section></div>;

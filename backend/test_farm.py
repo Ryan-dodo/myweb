@@ -14,6 +14,9 @@ class FarmTest(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.db.executescript("CREATE TABLE users(id,username); INSERT INTO users VALUES(1,'A'),(2,'B');")
         self.now = 1000
+        from farm import init_bomb_trial
+        with self.db:
+            init_bomb_trial(self.db, self.now)
         for uid in (1, 2):
             self.act(uid, "adopt")
 
@@ -306,6 +309,26 @@ class FarmTest(unittest.TestCase):
         self.assertEqual(me["coins"],100)
         self.assertEqual(load(self.db,2)["coins"],85)
         self.assertFalse(me.get("basket"))
+
+    def test_bomb_cutover(self):
+        from farm import init_bomb_trial, food_bonus
+        with self.db:
+            init_bomb_trial(self.db, self.now+3000)
+        self.plant(0)
+        self.now += 3599
+        b = self.act(1,"duel",target=2)["me"]["battle"]
+        self.assertTrue(b["bomb_trial"])
+        self.now += 7
+        with patch("farm.secrets.randbelow",return_value=0):
+            self.assertFalse(self.act(1,"finish",token=b["token"],positions=b["drops"])["me"]["outcome"]["won"])
+        self.now = 1000+RADISH+1
+        b = self.act(1,"steal",target=2)["me"]["battle"]
+        self.assertFalse(b["bomb_trial"])
+        self.assertIn(len(b["bombs"]), (1,2,3))
+        for n in range(len(b["bombs"])+1):
+            positions = [(9 if x>50 else 91) if i in b["bombs"][n:] else x
+                         for i,x in enumerate(b["drops"])]
+            self.assertEqual(food_bonus(b,positions),15-10*n)
 
     def test_growth(self):
         self.assertAlmostEqual(growth(2*DAY), DAY*1.3)
