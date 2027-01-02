@@ -4,6 +4,7 @@ import Settings from "./pages/Settings";
 import Activity, {VisitTracker} from "./pages/Activity";
 import Updates from "./pages/Updates";
 import Farm from "./pages/Farm";
+import Mine from "./pages/Mine";
 import Screws from "./pages/Screws";
 import ComingSoon from "./pages/ComingSoon";
 import Dice from "./pages/Dice";
@@ -33,7 +34,7 @@ const titles = {
   "/logined":"个人中心", "/ourpage":"聊天室", "/guide":"导航中心",
   "/updates":"更新日志", "/activity":"网站动态", "/todo":"任务管理",
   "/setting":"系统设置", "/page-b":"个人首页", "/page-c":"个人首页",
-  "/dice":"摇骰子", "/screws":"拆螺丝", "/farm":"灵宠农场", "/board":"自由画板",
+  "/dice":"摇骰子", "/screws":"拆螺丝", "/farm":"灵宠农场", "/mine":"灵宠矿场", "/board":"自由画板",
   "/files":"文件中心", "/ai":"AI 助手", "/photography":"摄影作品",
 };
 
@@ -65,6 +66,7 @@ function App() {
         <Route path="/dice" element={<Dice />} />
         <Route path="/screws" element={<Screws />} />
         <Route path="/farm" element={<Farm />} />
+        <Route path="/mine" element={<Mine />} />
         <Route path="/board" element={<Board />} />
         <Route path="/shorts" element={<Suspense fallback="正在加载短视频…"><Shorts/></Suspense>} />
         <Route path="/house-prices" element={<Suspense fallback="正在加载房价…"><HousePrices/></Suspense>} />

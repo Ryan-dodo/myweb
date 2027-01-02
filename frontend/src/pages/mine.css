@@ -1,0 +1,25 @@
+.mine{background:radial-gradient(ellipse at top,#51425f,transparent 65%),#191828;color:#fff1cd;height:100dvh;overflow:auto;font:15px/1.5 system-ui,sans-serif}
+.shaft{max-width:540px;margin:auto;padding:14px 16px 64px}
+.mine header,.mine nav,.mine .shift{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.mine header{font-size:21px;letter-spacing:2px}
+.mine a{color:#ffdc84;text-decoration:none}
+.mine header a{font:40px/1 system-ui;width:52px}
+.mine button{color:#ffebbd;background:#473950;border:1px solid #80617a;border-radius:11px;padding:8px 12px;font:bold 14px system-ui;cursor:pointer}
+.mine nav button{flex:1}
+.mine .ore,.mine article{position:relative;background:#372b41;padding:16px;border-radius:16px;margin-bottom:14px;border:1px solid #98614d}
+.mine .ore{background:linear-gradient(115deg,#482e32 30%,#a65f38);overflow:hidden;font-size:clamp(11px,3vw,14px)}
+.mine .ore div{max-width:73%;overflow-wrap:anywhere;font:bold 30px/1.5 system-ui;color:#ffdf7b}
+.mine .ore small{font-size:14px}
+.mine aside{position:absolute;top:5%;right:3%;width:25%;transform:rotate(9deg)}
+.mine p{font-size:14px;margin:9px 0;color:#ebdce3;overflow-wrap:anywhere}
+.mine article b,.mine .shift span{color:#ffd781}
+.mine .shift{margin-top:18px;font-size:14px}
+.mine .pits{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:#201726;border:4px solid #805444;padding:9px;border-radius:16px;user-select:none}
+.mine .pits>*{aspect-ratio:1/1.12;display:grid;place-items:center;border-radius:10px;padding:2px;background:#312537;color:#896e79;font-size:21px}
+.mine .pits button{background:linear-gradient(#70505a,#4d3748);color:#ffe5a8;touch-action:none;font-size:13px;box-shadow:inset 0 -4px #39293b}
+.mine .pits svg{display:block;width:92%;pointer-events:none;position:relative}
+.mine .pits button:active svg{z-index:5;filter:drop-shadow(0 5px 4px #211322)}
+.mine .pits .match{border:2px dashed #ffcf63}
+.mine .pits .picked{outline:3px solid #87eedf}
+.mine .expand{width:100%;background:#ffd365;color:#492827;padding:14px;font-size:16px;box-shadow:0 4px #ab672f}
+.mine .expand:disabled{background:#584658;color:#ead7ce;box-shadow:none;cursor:default}

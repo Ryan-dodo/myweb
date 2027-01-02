@@ -13,6 +13,7 @@ import activity
 from contextlib import suppress
 import ai_quota
 import json
+from mine import router as mine_router
 from farm import initialize_farm, router as farm_router
 from gallery import router, initialize_sessions, start_session, identity, lock
 from photo_storage import ORIGINALS, PREVIEWS, META, migrate
@@ -78,6 +79,7 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan)
 app.include_router(router)
 app.include_router(farm_router)
+app.include_router(mine_router)
 app.include_router(activity.router)
 app.include_router(board.router)
 app.include_router(screws.router)

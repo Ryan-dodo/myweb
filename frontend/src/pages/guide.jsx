@@ -63,6 +63,7 @@ const menuItems = [
   },
   { title: "拆螺丝", icon: "🔩", desc: "拆下部件，集齐同色螺丝", path: "/screws", color: "#50dfcc" },
   { title: "灵宠农场", icon: "🌾", desc: "种菜、养小狗，去邻居家偷菜", path: "/farm", color: "#93da79" },
+  { title: "灵宠矿场", icon: "⛏️", desc: "合并小猫矿工，离线也能挖金", path: "/mine", color: "#ffc266" },
 ];
 
 export default function Guide() {
@@ -99,7 +100,7 @@ export default function Guide() {
     // B002：显示部分
     visibleMenuItems = menuItems.filter((item) =>
       [
-        "/logined", "/setting", "/files", "/dice", "/screws", "/farm",
+        "/logined", "/setting", "/files", "/dice", "/screws", "/farm", "/mine",
         "/ourpage",
         "/todo",
       ].includes(item.path)
@@ -108,7 +109,7 @@ export default function Guide() {
     // 无邀请码 / 其他邀请码：只显示基础功能
     visibleMenuItems = menuItems.filter((item) =>
       [
-        "/logined", "/setting", "/files", "/dice", "/screws", "/farm",
+        "/logined", "/setting", "/files", "/dice", "/screws", "/farm", "/mine",
         "/ourpage",
       ].includes(item.path)
     );
