@@ -13,7 +13,7 @@ export default function Listings(){
   const [data,setData]=useState(null);
   const [failed,fail]=useState(false);
   const [now,tick]=useState(()=>Date.now()/1000);
-  const [region,setRegion]=useState("南山");
+  const [region,setRegion]=useState("");
   const [kind,filter]=useState("");
   const [band,choose]=useState(-1);
   useEffect(()=>{

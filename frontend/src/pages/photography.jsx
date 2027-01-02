@@ -363,7 +363,7 @@ export default function Photography() {
         // Reserve one animation slot only after the pixels are ready.
         const now = performance.now();
         const start = Math.max(now, nextDrop);
-        nextDrop = start + 420 + Math.random() * 200;
+        nextDrop = start + 550 + Math.random() * 200;
         await new Promise(resolve => setTimeout(resolve, start - now));
         if (stopped) return;
         const index = placed.length;
